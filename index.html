@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مَزيج | اختياراتك في مكان واحد</title>
+<meta name="description" content="متجر مَزيج: عطور، ساعات، نظارات ومحافظ. اختياراتك في مكان واحد.">
+<link rel="icon" href="assets/img/mazij-logo.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="topbar">
+      <a class="brand" href="#top" aria-label="مَزيج - الرئيسية"><img src="assets/img/mazij-logo.webp" alt="لوجو مَزيج">مَزيج</a>
+      <button class="icon-btn" id="cartBtn" aria-label="فتح سلة التسوق"><i class="ri-shopping-bag-line" aria-hidden="true"></i> السلة<span class="cart-count" id="cartCount">0</span></button>
+    </div>
+    <nav class="main" id="mainNav" aria-label="أقسام المتجر"></nav>
+  </div>
+</header>
+<main id="top" class="wrap">
+  <div class="hero">
+    <img src="assets/img/mazij-logo.webp" alt="مَزيج">
+    <h1>اختياراتك في مكان واحد</h1>
+    <p>عطور وساعات ونظارات ومحافظ، توصيل لكل محافظات مصر خلال 1 إلى 3 أيام.</p>
+    <a class="btn" href="#winter">تسوّق الآن</a>
+  </div>
+  <div class="offer" id="offerBanner" hidden></div>
+  <div class="tools" role="search">
+    <div class="field">
+      <i class="ri-search-line" aria-hidden="true"></i>
+      <input type="search" id="searchInput" name="mazij-search" autocomplete="off" placeholder="ابحث بالاسم…" aria-label="بحث بالاسم">
+    </div>
+    <div class="field">
+      <select id="priceFilter" aria-label="فلترة بالسعر">
+        <option value="">كل الأسعار</option>
+        <option value="0-150">حتى 150 جنيه</option>
+        <option value="151-300">من 151 إلى 300 جنيه</option>
+        <option value="301-500">من 301 إلى 500 جنيه</option>
+        <option value="501-99999">أكثر من 500 جنيه</option>
+      </select>
+    </div>
+  </div>
+  <div class="skeleton" id="skeleton" aria-hidden="true"><div></div><div></div><div></div><div></div></div>
+  <div id="catalog"></div>
+  <div class="empty" id="emptyState" hidden>
+    <p>لا توجد منتجات مطابقة لبحثك.</p>
+    <button class="btn ghost small" id="clearFilters">إلغاء البحث والفلترة</button>
+  </div>
+  <section class="cat" id="tester-package">
+    <h2>باكدج التيستر</h2>
+    <div class="pkg">
+      <p>اختار <strong>6 أنواع مختلفة</strong> من العطور الرجالي والحريمي في باكدج واحد.</p>
+      <div class="chips" role="group" aria-label="حجم التيستر">
+        <button class="chip" id="pkg10" aria-pressed="true">تيستر 10 مل — 300 جنيه</button>
+        <button class="chip" id="pkg5" aria-pressed="false">تيستر 5 مل — 150 جنيه</button>
+      </div>
+      <p id="pkgCount" aria-live="polite">اخترت 0 من 6 أنواع</p>
+      <div class="pkg-grid" id="pkgGrid"></div>
+      <p><button class="btn" id="pkgAdd" disabled>أضف الباكدج للسلة</button></p>
+    </div>
+  </section>
+  <div class="info-grid">
+    <div class="info"><i class="ri-truck-line" aria-hidden="true"></i><h3>شحن لكل المحافظات</h3><p>120 جنيهًا، والتوصيل من يوم إلى 3 أيام. الشحن مجاني للطلبات فوق 3000 جنيه.</p></div>
+    <div class="info"><i class="ri-wallet-3-line" aria-hidden="true"></i><h3>دفع مرن</h3><p>عند الاستلام أو محافظ إلكترونية أو إنستا باي، مع ديبوزيت لتأكيد الطلب.</p></div>
+    <div class="info"><i class="ri-exchange-line" aria-hidden="true"></i><h3>الاستبدال والاسترجاع</h3><p id="policyText"></p></div>
+  </div>
+</main>
+<footer>
+  <div class="wrap">
+    <strong style="color:var(--gold2)">مَزيج — اختياراتك في مكان واحد</strong>
+    <div class="social">
+      <a href="https://www.facebook.com/share/1br5ugRSxT/" target="_blank" rel="noopener" aria-label="فيسبوك مَزيج"><i class="ri-facebook-fill" aria-hidden="true"></i></a>
+      <a href="https://www.instagram.com/mazeej56" target="_blank" rel="noopener" aria-label="إنستجرام مَزيج"><i class="ri-instagram-line" aria-hidden="true"></i></a>
+      <a href="https://www.tiktok.com/@mazzeg6" target="_blank" rel="noopener" aria-label="تيك توك مَزيج"><i class="ri-tiktok-fill" aria-hidden="true"></i></a>
+      <a href="https://wa.me/201093159368" target="_blank" rel="noopener" aria-label="واتساب مَزيج"><i class="ri-whatsapp-line" aria-hidden="true"></i></a>
+    </div>
+    <p id="policyFooter"></p>
+    <p>للطلب والاستفسار: <a href="tel:+201093159368" style="color:var(--gold2)">01093159368</a></p>
+  </div>
+</footer>
+<div class="drawer" id="cartDrawer" role="dialog" aria-modal="true" aria-label="سلة التسوق وإتمام الطلب">
+  <div class="scrim" data-close-cart></div>
+  <aside class="panel">
+    <button class="close-x" data-close-cart aria-label="إغلاق السلة"><i class="ri-close-line" aria-hidden="true"></i></button>
+    <h2>سلة التسوق</h2>
+    <div id="cartItems"></div>
+    <div class="empty" id="cartEmpty">سلتك فارغة، أضف منتجاتك أولًا.</div>
+    <div id="checkoutArea" hidden>
+      <div class="totals" id="totals"></div>
+      <form class="checkout" id="checkoutForm">
+        <label>الاسم بالكامل<input type="text" name="name" autocomplete="name" required></label>
+        <label>رقم التلفون<input type="tel" name="phone" autocomplete="tel" inputmode="tel" required placeholder="01xxxxxxxxx"></label>
+        <label>المحافظة<input type="text" name="governorate" required></label>
+        <label>العنوان بالتفصيل<textarea name="address" rows="2" required></textarea></label>
+        <label>ملاحظات (اختياري)<textarea name="notes" rows="2"></textarea></label>
+        <fieldset style="border:0;padding:0;margin:0">
+          <legend style="color:var(--muted);font-size:.92rem;margin-bottom:6px">طريقة دفع الباقي عند الاستلام</legend>
+          <div class="radio-row">
+            <label><input type="radio" name="pay" value="عند الاستلام" checked><span>عند الاستلام</span></label>
+            <label><input type="radio" name="pay" value="محفظة إلكترونية"><span>محفظة إلكترونية</span></label>
+            <label><input type="radio" name="pay" value="إنستا باي"><span>إنستا باي</span></label>
+          </div>
+        </fieldset>
+        <fieldset style="border:0;padding:0;margin:0">
+          <legend style="color:var(--muted);font-size:.92rem;margin-bottom:6px">دفع الديبوزيت على 01093159368</legend>
+          <div class="radio-row">
+            <label><input type="radio" name="depositPay" value="محفظة إلكترونية" checked><span>محفظة إلكترونية</span></label>
+            <label><input type="radio" name="depositPay" value="إنستا باي"><span>إنستا باي</span></label>
+          </div>
+        </fieldset>
+        <label>صورة إثبات تحويل الديبوزيت<input type="file" id="proofInput" accept="image/*"></label>
+        <img class="proof-preview" id="proofPreview" alt="معاينة إثبات الديبوزيت" hidden>
+        <button class="btn" type="submit" id="submitOrder"><i class="ri-whatsapp-line" aria-hidden="true"></i> تأكيد الطلب وإرساله واتساب</button>
+      </form>
+      <div id="orderDone" hidden>
+        <p class="badge" id="orderDoneText"></p>
+        <p>لو رفعت صورة إثبات الديبوزيت، ابعتلنا تأكيد على واتساب برقم الطلب:</p>
+        <a class="btn" id="proofWa" href="#" target="_blank" rel="noopener"><i class="ri-whatsapp-line" aria-hidden="true"></i> إرسال تأكيد الديبوزيت واتساب</a>
+      </div>
+    </div>
+  </aside>
+</div>
+<div class="modal" id="productModal" role="dialog" aria-modal="true" aria-label="تفاصيل المنتج">
+  <div class="scrim" data-close-modal style="position:absolute;inset:0;background:rgba(0,0,0,.65)"></div>
+  <div class="box" id="modalBox"></div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/data.js"></script>
+<script src="assets/js/images.js"></script>
+<script src="assets/js/store.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>

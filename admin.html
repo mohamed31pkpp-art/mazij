@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة تحكم مَزيج</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="assets/img/mazij-logo.webp">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body>
+<header class="top"><div class="wrap"><div class="topbar">
+  <span class="brand"><img src="assets/img/mazij-logo.webp" alt="">لوحة تحكم مَزيج</span>
+  <a class="btn ghost small" href="index.html" style="margin-inline-start:auto">عرض المتجر</a>
+</div></div></header>
+<main class="wrap">
+  <div class="notice" id="firebaseNotice"></div>
+  <div class="admin-tabs" role="tablist" aria-label="أقسام اللوحة">
+    <button data-tab="products" aria-pressed="true">المنتجات</button>
+    <button data-tab="orders" aria-pressed="false">الطلبات</button>
+    <button data-tab="sections" aria-pressed="false">السكاشن</button>
+    <button data-tab="settings" aria-pressed="false">الشحن والديبوزيت والعروض</button>
+  </div>
+
+  <section id="tab-products">
+    <div class="tools">
+      <div class="field"><i class="ri-search-line" aria-hidden="true"></i>
+        <input type="search" id="adminSearch" name="mazij-admin-search" autocomplete="off" placeholder="ابحث عن منتج…" aria-label="بحث في المنتجات"></div>
+      <button class="btn" id="addProductBtn">إضافة منتج</button>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>الصورة</th><th>الاسم</th><th>السكشن</th><th>السعر</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+      <tbody id="productsBody"></tbody>
+    </table></div>
+    <div class="empty" id="productsEmpty" hidden>لا توجد منتجات مطابقة.</div>
+  </section>
+
+  <section id="tab-orders" hidden>
+    <div id="ordersList"></div>
+    <div class="empty" id="ordersEmpty" hidden>لا توجد طلبات بعد. الطلبات الجديدة تظهر هنا.</div>
+  </section>
+
+  <section id="tab-sections" hidden>
+    <p style="color:var(--muted)">عدّل أسماء السكاشن أو رتّبها، والتغيير يظهر في المتجر على هذا الجهاز حتى يتم ربط Firebase.</p>
+    <div id="sectionsList"></div>
+  </section>
+
+  <section id="tab-settings" hidden>
+    <form class="form-grid" id="settingsForm">
+      <label>مصاريف الشحن (جنيه)<input type="number" name="shipping" min="0" required></label>
+      <label>الشحن مجاني فوق (جنيه)<input type="number" name="freeAbove" min="0" required></label>
+      <label>ديبوزيت الطلب العادي (جنيه)<input type="number" name="depositNormal" min="0" required></label>
+      <label>نسبة ديبوزيت الطلبات الكبيرة (%)<input type="number" name="depositPercent" min="0" max="100" required></label>
+      <label style="grid-column:1/-1">نص العرض في أول المتجر (اتركه فارغًا لإخفائه)<input type="text" name="offerText"></label>
+      <label style="grid-column:1/-1">سياسة الاستبدال والاسترجاع<textarea name="policyText" rows="3"></textarea></label>
+      <button class="btn" type="submit">حفظ الإعدادات</button>
+    </form>
+  </section>
+</main>
+
+<div class="modal" id="editModal" role="dialog" aria-modal="true" aria-label="تعديل منتج">
+  <div class="scrim" data-close-edit style="position:absolute;inset:0;background:rgba(0,0,0,.65)"></div>
+  <div class="box">
+    <button class="close-x" data-close-edit aria-label="إغلاق"><i class="ri-close-line" aria-hidden="true"></i></button>
+    <h3 id="editTitle">تعديل منتج</h3>
+    <form class="form-grid" id="editForm">
+      <label>الاسم<input type="text" name="name" required></label>
+      <label>السكشن<select name="section"></select></label>
+      <label>القسم الفرعي<select name="sub"></select></label>
+      <label id="priceField">السعر (جنيه)<input type="number" name="price" min="0"></label>
+      <label class="perfume-price">100 مل<input type="number" name="p100" min="0"></label>
+      <label class="perfume-price">50 مل<input type="number" name="p50" min="0"></label>
+      <label class="perfume-price">30 مل<input type="number" name="p30" min="0"></label>
+      <label style="grid-column:1/-1">التفاصيل<textarea name="details" rows="3"></textarea></label>
+      <label>صورة المنتج (رفع من الجهاز)<input type="file" id="editImage" accept="image/*"></label>
+      <label><span>متوفر</span><input type="checkbox" name="available" style="width:24px;height:24px"></label>
+      <img class="proof-preview" id="editPreview" alt="معاينة صورة المنتج" hidden>
+      <button class="btn" type="submit">حفظ المنتج</button>
+    </form>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/data.js"></script>
+<script src="assets/js/images.js"></script>
+<script src="assets/js/store.js"></script>
+<script src="assets/js/admin.js"></script>
+</body>
+</html>
