@@ -514,9 +514,14 @@
     cloud.admin.seedProducts(list, sections, settings).then(function () {
       btn.disabled = false; btn.textContent = 'رفع المنتجات الحالية للداتا بيز';
       toast('اترفعت المنتجات للداتا بيز بنجاح');
-    }).catch(function () {
+      var st = document.getElementById('seedStatus');
+      if (st) st.textContent = 'اترفعت المنتجات للداتا بيز بنجاح';
+    }).catch(function (err) {
       btn.disabled = false; btn.textContent = 'رفع المنتجات الحالية للداتا بيز';
-      toast('الرفع مكملش، حاول تاني');
+      var msg = 'الرفع مكملش: ' + ((err && (err.code || err.message)) || 'خطأ غير معروف');
+      toast(msg);
+      var st = document.getElementById('seedStatus');
+      if (st) st.textContent = msg;
     });
   });
   if (cloudOn) {
