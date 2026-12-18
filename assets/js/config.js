@@ -12,6 +12,6 @@ window.MAZIJ_CONFIG = {
     appId: '1:649589473734:web:5082ef0b727945288bf2c7'
   },
   // الأدمن الرئيسي: ثابت ومايتشالش، وهو بس اللي يدير قائمة الأدمنز (settings/admins)
-  ga4MeasurementId: '', // GA4 Measurement ID (G-XXXX) — يُملأ بعد إنشاء حساب Analytics
+  ga4MeasurementId: 'G-7WN35BQL8B', // GA4 Measurement ID (G-XXXX) — يُملأ بعد إنشاء حساب Analytics
   adminEmail: 'mohamed31pkpp@gmail.com'
 };
