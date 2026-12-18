@@ -57,6 +57,9 @@
       var s = this.getSettings();
       discount = Math.min(discount || 0, subtotal);
       var net = subtotal - discount;
+      if (zone === 'pickup') {
+        return { subtotal: subtotal, discount: discount, net: net, shipping: 0, deposit: 0, remaining: net, freeShipping: false, pickup: true };
+      }
       if (net > s.freeAbove) {
         var dep = Math.round(net * s.depositPercent / 100);
         return { subtotal: subtotal, discount: discount, net: net, shipping: 0, deposit: dep, remaining: net - dep, freeShipping: true };

@@ -249,20 +249,22 @@
               '<option value="mit-salsil">داخل ميت سلسيل — 10 جنيهات</option>' +
               '<option value="dakahlia">داخل الدقهلية — 60 جنيهًا</option>' +
               '<option value="outside">خارج الدقهلية — 120 جنيهًا</option>' +
+              '<option value="pickup">استلام من المحل — بدون شحن وبدون ديبوزيت</option>' +
             '</select></label>' +
-            '<label class="field">المحافظة<select name="governorate" required></select></label>' +
-            '<label class="field">العنوان بالتفصيل<textarea name="address" rows="2" required></textarea></label>' +
+            '<p class="pickup-info" id="pickupInfo" hidden>استلام من المحل: ميت سلسيل، ميدان المحطة، خلف قهوة السعيد حمزة. يوميًا من 3 عصرًا إلى 12 مساءً. بدون شحن وبدون ديبوزيت، والدفع عند الاستلام.</p>' +
+            '<label class="field" id="govField">المحافظة<select name="governorate" required></select></label>' +
+            '<label class="field" id="addressField">العنوان بالتفصيل<textarea name="address" rows="2" required></textarea></label>' +
             '<label class="field">ملاحظات (اختياري)<textarea name="notes" rows="2"></textarea></label>' +
             '<fieldset><legend>طريقة دفع الباقي عند الاستلام</legend><div class="radio-row">' +
               '<label><input type="radio" name="pay" value="عند الاستلام" checked><span>عند الاستلام</span></label>' +
               '<label><input type="radio" name="pay" value="محفظة إلكترونية"><span>محفظة إلكترونية</span></label>' +
               '<label><input type="radio" name="pay" value="إنستا باي"><span>إنستا باي</span></label>' +
             '</div></fieldset>' +
-            '<fieldset><legend id="depositLegend">دفع الديبوزيت</legend><div class="radio-row">' +
+            '<fieldset id="depositFieldset"><legend id="depositLegend">دفع الديبوزيت</legend><div class="radio-row">' +
               '<label><input type="radio" name="depositPay" value="محفظة إلكترونية" checked><span>محفظة إلكترونية</span></label>' +
               '<label><input type="radio" name="depositPay" value="إنستا باي"><span>إنستا باي</span></label>' +
             '</div></fieldset>' +
-            '<label class="field">صورة إثبات تحويل الديبوزيت<input type="file" id="proofInput" accept="image/*"></label>' +
+            '<label class="field" id="proofField">صورة إثبات تحويل الديبوزيت<input type="file" id="proofInput" accept="image/*"></label>' +
             '<img class="proof-preview" id="proofPreview" alt="معاينة إثبات الديبوزيت" hidden>' +
             '<button class="btn" type="submit" id="submitOrderBtn">تأكيد الطلب</button>' +
           '</form>' +
@@ -369,16 +371,18 @@
       [['مبلغ الطلب', money(t.subtotal), false],
        ...(appliedCoupon && couponDisc >= custDisc ? [['خصم الكوبون ' + appliedCoupon.code, '−' + money(couponDisc), false]] : []),
        ...(custDisc > couponDisc ? [['خصمك الخاص', '−' + money(custDisc), false]] : []),
-       ['الشحن', t.freeShipping ? 'مجاني' : money(t.shipping), false],
-       ['الديبوزيت المطلوب الآن', money(t.deposit), false],
-       ['الباقي عند الاستلام', money(t.remaining), true]].forEach(function (r) {
+       ['الشحن', t.pickup ? 'استلام من المحل — بدون شحن' : (t.freeShipping ? 'مجاني' : money(t.shipping)), false],
+       ['الديبوزيت المطلوب الآن', t.pickup ? 'بدون ديبوزيت' : money(t.deposit), false],
+       [t.pickup ? 'الإجمالي عند الاستلام من المحل' : 'الباقي عند الاستلام', money(t.remaining), true]].forEach(function (r) {
         var d = el('div', 'trow' + (r[2] ? ' grand' : ''));
         d.appendChild(el('span', null, r[0]));
         d.appendChild(el('b', null, r[1]));
         totals.appendChild(d);
       });
       var note;
-      if (t.freeShipping) {
+      if (t.pickup) {
+        note = 'استلام من المحل في ميت سلسيل، ميدان المحطة، خلف قهوة السعيد حمزة، يوميًا من 3 عصرًا إلى 12 مساءً. بدون شحن وبدون ديبوزيت.';
+      } else if (t.freeShipping) {
         note = 'طلبك فوق ' + money(settings.freeAbove) + ': الشحن مجاني، والديبوزيت ' +
           settings.depositPercent + '% من مبلغ الطلب.';
       } else {
@@ -394,7 +398,7 @@
         'فاضل لك ' + money(settings.freeAbove + 1 - t.net) + ' ويبقى الشحن مجاني'));
       var bar = el('div', 'free-ship-bar'); var fill = el('span');
       fill.style.width = pct + '%'; bar.appendChild(fill); box.appendChild(bar);
-      prog.appendChild(box);
+      if (!t.pickup) prog.appendChild(box);
       overlays.querySelector('#depositLegend').textContent =
         'دفع الديبوزيت (' + money(t.deposit) + ') على ' + window.MAZIJ_CONFIG.depositNumber;
     }
@@ -402,7 +406,15 @@
 
   overlays.querySelector('#zoneSelect').addEventListener('change', function (e) {
     var gov = overlays.querySelector('select[name="governorate"]');
-    if (e.target.value === 'mit-salsil' || e.target.value === 'dakahlia') gov.value = 'الدقهلية';
+    var pickup = e.target.value === 'pickup';
+    if (e.target.value === 'mit-salsil' || e.target.value === 'dakahlia' || pickup) gov.value = 'الدقهلية';
+    overlays.querySelector('#pickupInfo').hidden = !pickup;
+    overlays.querySelector('#govField').hidden = pickup;
+    overlays.querySelector('#addressField').hidden = pickup;
+    overlays.querySelector('#depositFieldset').hidden = pickup;
+    overlays.querySelector('#proofField').hidden = pickup;
+    gov.required = !pickup;
+    overlays.querySelector('[name="address"]').required = !pickup;
     renderCart();
   });
 
@@ -526,13 +538,17 @@
     var orderId = 'MZ-' + Date.now().toString(36).toUpperCase().slice(-6);
     var order = {
       id: orderId, createdAt: new Date().toISOString(), status: 'جديد',
-      customer: { name: fd.get('name'), phone: phone, zone: fd.get('zone'), governorate: fd.get('governorate'),
-        address: fd.get('address'), notes: fd.get('notes') || '' },
+      customer: { name: fd.get('name'), phone: phone, zone: fd.get('zone'),
+        deliveryMethod: fd.get('zone') === 'pickup' ? 'استلام من المحل' : 'توصيل',
+        governorate: fd.get('zone') === 'pickup' ? 'الدقهلية' : fd.get('governorate'),
+        address: fd.get('zone') === 'pickup' ? 'استلام من المحل: ميت سلسيل، ميدان المحطة، خلف قهوة السعيد حمزة' : fd.get('address'),
+        notes: fd.get('notes') || '' },
       items: JSON.parse(JSON.stringify(cart)), totals: t,
       coupon: appliedCoupon ? { code: appliedCoupon.code, discount: appliedCoupon.discount } : null,
       customerDiscount: custDisc > couponDisc ? custDisc : 0,
-      payMethod: fd.get('pay'), depositMethod: fd.get('depositPay'),
-      proof: proofData || ''
+      payMethod: fd.get('pay'),
+      depositMethod: fd.get('zone') === 'pickup' ? 'بدون ديبوزيت — استلام من المحل' : fd.get('depositPay'),
+      proof: fd.get('zone') === 'pickup' ? '' : (proofData || '')
     };
     var btn = overlays.querySelector('#submitOrderBtn');
     btn.disabled = true; btn.textContent = 'بنبعت طلبك…';
@@ -560,6 +576,7 @@
             'رقم الطلب': orderId,
             'العميل': order.customer.name,
             'التلفون': order.customer.phone,
+            'طريقة الاستلام': order.customer.deliveryMethod,
             'المحافظة': order.customer.governorate,
             'العنوان': order.customer.address,
             'المنتجات': order.items.map(function (i) {
