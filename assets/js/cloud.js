@@ -74,6 +74,29 @@
       if (!auth) return Promise.reject(new Error('not-configured'));
       return F.signInWithEmailAndPassword(auth, api.phoneEmail(phone), password);
     },
+    registerEmail: function (name, email, password) {
+      if (!auth) return Promise.reject(new Error('not-configured'));
+      return F.createUserWithEmailAndPassword(auth, email, password)
+        .then(function (cred) {
+          return F.updateProfile(cred.user, { displayName: name }).then(function () { return cred; });
+        });
+    },
+    signInEmail: function (email, password) {
+      if (!auth) return Promise.reject(new Error('not-configured'));
+      return F.signInWithEmailAndPassword(auth, email, password);
+    },
+    deleteMyOrder: function (order) {
+      if (!user || !db) return Promise.reject(new Error('not-signed-in'));
+      var batch = F.writeBatch(db);
+      batch.delete(F.doc(db, 'orders', order.docId || order.id));
+      if (order.status !== 'ملغي' && order.stockItems) {
+        Object.keys(order.stockItems).forEach(function (pid) {
+          batch.update(F.doc(db, 'products', pid),
+            { stock: F.increment(order.stockItems[pid]), available: true });
+        });
+      }
+      return batch.commit();
+    },
     favorites: function () {
       return (profile && profile.favorites) || favLocal();
     },
@@ -84,7 +107,7 @@
       if (i === -1) ids.push(id); else ids.splice(i, 1);
       favSave(ids);
       if (profile) profile.favorites = ids;
-      if (user && db) {
+      if (user && db && !(profile && profile.deleted)) {
         F.setDoc(F.doc(db, 'users', user.uid), { favorites: ids }, { merge: true })
           .catch(function () {});
       }
@@ -92,7 +115,7 @@
       return i === -1;
     },
     saveProfile: function (patch) {
-      if (!user || !db) return Promise.reject(new Error('not-signed-in'));
+      if (!user || !db || (profile && profile.deleted)) return Promise.reject(new Error('not-signed-in'));
       profile = Object.assign({}, profile, patch);
       return F.setDoc(F.doc(db, 'users', user.uid), patch, { merge: true });
     },
@@ -242,12 +265,15 @@
       listCustomers: function () {
         return F.getDocs(F.collection(db, 'users')).then(function (snap) {
           var list = [];
-          snap.forEach(function (d) { list.push(Object.assign({ uid: d.id }, d.data())); });
+          snap.forEach(function (d) { if (!d.data().deleted) list.push(Object.assign({ uid: d.id }, d.data())); });
           list.sort(function (a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
           return list;
         });
       },
-      deleteCustomer: function (uid) { return F.deleteDoc(F.doc(db, 'users', uid)); },
+      deleteCustomer: function (uid) {
+        return F.setDoc(F.doc(db, 'users', uid),
+          { deleted: true, deletedAt: new Date().toISOString() });
+      },
       setCustomerOffer: function (uid, discountPercent, offerNote) {
         return F.setDoc(F.doc(db, 'users', uid),
           { discountPercent: discountPercent || 0, offerNote: offerNote || '' }, { merge: true });
@@ -316,11 +342,26 @@
     setTimeout(function () { resolveProducts(false); }, 3500);
     void sync;
 
+    var profileWatch = null;
+    function forceDeletedSignOut(ref) {
+      try { localStorage.setItem('mazij_account_deleted_v1', '1'); } catch (e) {}
+      if (profileWatch) { profileWatch(); profileWatch = null; }
+      profile = null;
+      // مسح علامة الحذف عشان يقدر يعمل حساب جديد بنفس البيانات بعد كده
+      F.deleteDoc(ref).catch(function () {}).then(function () { return F.signOut(auth); })
+        .then(function () {
+          document.dispatchEvent(new CustomEvent('mazij:account-deleted'));
+        }).catch(function () {});
+    }
     F.onAuthStateChanged(auth, function (u) {
       user = u;
+      if (profileWatch) { profileWatch(); profileWatch = null; }
       if (!u) { profile = null; emit(); resolveReady(null); return; }
       var ref = F.doc(db, 'users', u.uid);
       F.getDoc(ref).then(function (snap) {
+        if (snap.exists() && snap.data().deleted) {
+          forceDeletedSignOut(ref); resolveReady(null); return;
+        }
         if (snap.exists()) {
           profile = snap.data();
           var merged = Array.from(new Set([].concat(profile.favorites || [], favLocal())));
@@ -338,6 +379,12 @@
           };
           F.setDoc(ref, profile).catch(function () {});
         }
+        // لو الإدارة حذفت الحساب وهو مسجل، يخرج فورًا
+        profileWatch = F.onSnapshot(ref, function (snap2) {
+          if (snap2.exists() && snap2.data().deleted && user && user.uid === u.uid) {
+            forceDeletedSignOut(ref);
+          }
+        }, function () {});
         // ربط طلبات اتعملت كضيف من نفس الجهاز بالحساب بعد تسجيل الدخول
         var pending = pendingOrders();
         if (pending.length) {
