@@ -1011,3 +1011,10 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
 .activity-row small{color:var(--muted);margin-inline-start:auto}
 .activity-row.online{border-color:var(--gold)}
 @media(max-width:760px){.reviews-grid{grid-template-columns:1fr}.activity-row small{margin-inline-start:0;width:100%}}
+
+.review-shot img{width:100%;border-radius:12px;display:block;margin-bottom:10px}
+.maintenance-overlay{position:fixed;inset:0;z-index:9999;background:radial-gradient(circle at 50% 30%,#241c0d,#0a0908 70%);display:grid;place-items:center;padding:24px;text-align:center}
+.maintenance-overlay[hidden]{display:none}
+.maintenance-box img{width:110px;border-radius:50%;border:2px solid var(--gold)}
+.maintenance-box h2{font-size:2rem;margin:18px 0 8px}
+.maintenance-box p{color:var(--muted);font-size:1.1rem;margin:0 0 22px}

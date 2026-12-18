@@ -187,7 +187,7 @@
       if (b.dataset.tab === 'customers') loadCustomers();
       if (b.dataset.tab === 'reports') renderReports();
       if (b.dataset.tab === 'stats') loadStats();
-      if (b.dataset.tab === 'settings') loadReviewsAdmin();
+      if (b.dataset.tab === 'settings') { loadReviewsAdmin(); loadMaintenance(); }
       if (b.dataset.tab === 'admins') {
         renderAdmins();
         if (isCloudAdmin()) cloud.admin.getAdmins().then(renderAdmins).catch(function () {});
@@ -878,6 +878,34 @@
       });
     }).catch(function () {});
   }
+  var maintenanceOn = false;
+  function renderMaintenance() {
+    var st = document.getElementById('maintenanceStatus');
+    var btn = document.getElementById('maintenanceToggle');
+    if (!st || !btn) return;
+    st.textContent = maintenanceOn ? 'وضع الصيانة شغال دلوقتي — الموقع مقفول للزوار' : 'وضع الصيانة مقفول — الموقع مفتوح للكل';
+    btn.textContent = maintenanceOn ? 'إلغاء التعطيل وفتح الموقع' : 'تفعيل التعطيل المؤقت';
+    btn.dataset.armed = '';
+  }
+  function loadMaintenance() {
+    if (!isCloudAdmin() || !cloud.watchMaintenance) return;
+    cloud.watchMaintenance(function (on) { maintenanceOn = on; renderMaintenance(); });
+  }
+  var maintBtn = document.getElementById('maintenanceToggle');
+  if (maintBtn) maintBtn.addEventListener('click', function () {
+    if (!isCloudAdmin()) return;
+    if (maintBtn.dataset.armed !== '1') {
+      maintBtn.dataset.armed = '1';
+      maintBtn.textContent = maintenanceOn ? 'اضغط تاني لفتح الموقع' : 'اضغط تاني لتفعيل الصيانة وقفل الموقع للزوار';
+      setTimeout(renderMaintenance, 3500);
+      return;
+    }
+    maintBtn.disabled = true;
+    cloud.admin.saveSettings({ maintenance: !maintenanceOn }).then(function () {
+      toast(!maintenanceOn ? 'اتفعّل وضع الصيانة' : 'الموقع اتفتح للكل');
+    }).catch(function () { toast('الحفظ مكملش'); })
+      .then(function () { maintBtn.disabled = false; });
+  });
   var reviewForm = document.getElementById('reviewForm');
   if (reviewForm) reviewForm.addEventListener('submit', function (e) {
     e.preventDefault();
