@@ -471,6 +471,21 @@ footer.site{
   box-shadow:0 12px 30px rgba(0,0,0,.5);transition:transform .2s;
 }
 .wa-float:hover{transform:scale(1.07)}
+.back-top{
+  position:fixed;bottom:22px;inset-inline-end:22px;z-index:70;
+  width:52px;height:52px;border-radius:50%;background:rgba(22,19,14,.92);
+  color:var(--gold2);border:1px solid var(--gold);font-size:1.35rem;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 12px 30px rgba(0,0,0,.5);
+  opacity:0;visibility:hidden;transform:translateY(14px);
+  transition:opacity .25s,transform .25s,visibility .25s;
+}
+.back-top i{transform:rotate(90deg)}
+.back-top.show{opacity:1;visibility:visible;transform:none}
+.back-top:hover{background:var(--gold);color:#171205}
+.snow-canvas{
+  position:fixed;inset:0;z-index:65;pointer-events:none;
+}
 
 /* ---------- درج السلة ---------- */
 .drawer{position:fixed;inset:0;z-index:90;visibility:hidden}
