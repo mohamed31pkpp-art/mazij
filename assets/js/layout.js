@@ -522,7 +522,8 @@
     var grid = el('div', 'modal-grid');
     var media = el('div');
     var main = el('img', 'main-img');
-    var currentSrc = (p.images && p.images[0]) || 'assets/img/bottle-100ml.webp';
+    var currentSrc = (p.options && p.options.length && p.options[0].image) ||
+      (p.images && p.images[0]) || 'assets/img/bottle-100ml.webp';
     var viewMode = startView === 'onhand' ? 'onhand' : 'normal';
     function onhandSrc(src) {
       if (p.type !== 'watch' || !src || /-(back|rear|side|box|close)(-|\.)/.test(src)) return null;
@@ -564,6 +565,16 @@
             x.setAttribute('aria-pressed', 'false');
           });
           b.setAttribute('aria-pressed', 'true');
+          if (p.options && p.options.length) {
+            var match = -1;
+            p.options.forEach(function (o, oi) { if (o.image === src) match = oi; });
+            if (match >= 0) {
+              chosenOption = p.options[match];
+              modalBox.querySelectorAll('.opt-chips .chip').forEach(function (x, xi) {
+                x.setAttribute('aria-pressed', xi === match ? 'true' : 'false');
+              });
+            }
+          }
         });
         thumbs.appendChild(b);
       });
@@ -597,6 +608,10 @@
             x.setAttribute('aria-pressed', 'false');
           });
           c.setAttribute('aria-pressed', 'true');
+          modalBox.querySelectorAll('.thumbs button').forEach(function (x, xi) {
+            x.setAttribute('aria-pressed',
+              p.images && p.images[xi] === o.image ? 'true' : 'false');
+          });
         });
         chips.appendChild(c);
       });
