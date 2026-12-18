@@ -508,7 +508,7 @@
     if (e.key === 'Escape') { closeModal(); closeCart(); closeMenu(); }
   });
 
-  function openProductModal(p) {
+  function openProductModal(p, startView) {
     modalBox.textContent = '';
     var close = el('button', 'close-x'); close.type = 'button';
     close.setAttribute('aria-label', 'إغلاق التفاصيل');
@@ -519,9 +519,35 @@
     var grid = el('div', 'modal-grid');
     var media = el('div');
     var main = el('img', 'main-img');
-    main.src = MazijImg((p.images && p.images[0]) || 'assets/img/bottle-100ml.webp');
-    main.alt = p.name;
+    var currentSrc = (p.images && p.images[0]) || 'assets/img/bottle-100ml.webp';
+    var viewMode = startView === 'onhand' ? 'onhand' : 'normal';
+    function onhandSrc(src) {
+      if (p.type !== 'watch' || !src || /-(back|rear|side|box|close)(-|\.)/.test(src)) return null;
+      return src.replace(/\.webp$/, '-onhand.webp');
+    }
+    function renderMain() {
+      var oh = viewMode === 'onhand' ? onhandSrc(currentSrc) : null;
+      main.src = MazijImg(oh || currentSrc);
+      main.alt = p.name + (oh ? ' على الإيد' : '');
+    }
+    renderMain();
     media.appendChild(main);
+    if (p.type === 'watch' && onhandSrc(currentSrc)) {
+      var viewToggle = el('div', 'view-toggle');
+      [['normal', 'صورة الساعة'], ['onhand', 'على الإيد']].forEach(function (v) {
+        var b = el('button', 'chip', v[1]); b.type = 'button';
+        b.setAttribute('aria-pressed', viewMode === v[0] ? 'true' : 'false');
+        b.addEventListener('click', function () {
+          viewMode = v[0]; renderMain();
+          viewToggle.querySelectorAll('.chip').forEach(function (x) {
+            x.setAttribute('aria-pressed', 'false');
+          });
+          b.setAttribute('aria-pressed', 'true');
+        });
+        viewToggle.appendChild(b);
+      });
+      media.appendChild(viewToggle);
+    }
     if (p.images && p.images.length > 1) {
       var thumbs = el('div', 'thumbs');
       p.images.forEach(function (src, i) {
@@ -530,7 +556,7 @@
         b.setAttribute('aria-pressed', i === 0 ? 'true' : 'false');
         var t = el('img'); t.src = MazijImg(src); t.alt = ''; b.appendChild(t);
         b.addEventListener('click', function () {
-          main.src = MazijImg(src);
+          currentSrc = src; renderMain();
           thumbs.querySelectorAll('button').forEach(function (x) {
             x.setAttribute('aria-pressed', 'false');
           });
@@ -563,7 +589,7 @@
         var c = el('button', 'chip', o.label); c.type = 'button';
         c.setAttribute('aria-pressed', i === 0 ? 'true' : 'false');
         c.addEventListener('click', function () {
-          chosenOption = o; main.src = MazijImg(o.image);
+          chosenOption = o; currentSrc = o.image; renderMain();
           chips.querySelectorAll('.chip').forEach(function (x) {
             x.setAttribute('aria-pressed', 'false');
           });
