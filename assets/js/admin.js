@@ -705,12 +705,19 @@
     products.forEach(function (p) { byId[p.id] = p; });
     var list = window.MAZIJ_SEED.products.map(function (seed, i) {
       var cur = byId[seed.id] || {};
-      var merged = Object.assign({ sort: i }, seed);
+      var merged = Object.assign({}, cur, { sort: i }, seed);
+      // بنية الكتالوج من الموقع دائمًا: الاسم والقسم والتصنيف الفرعي والصور والموديلات
+      ['name','section','sub','type','details','images','options','prices'].forEach(function (k) {
+        if (seed[k] !== undefined) merged[k] = seed[k]; else delete merged[k];
+      });
+      // أسعار ومخزون الداشبورد محفوظة كما هي
       ['price','available','stock','stockRawGrams','stockAgingMl','bottles30','bottles50','bottles100','sample30','sample50','tester10','tester5']
         .forEach(function (k) { if (cur[k] !== undefined) merged[k] = cur[k]; });
       return merged;
     });
     cloud.admin.seedProducts(list, sections, settings).then(function () {
+      products = list; MazijStore.saveProducts(list);
+      renderProducts(); renderStats();
       btn.disabled = false; btn.textContent = 'رفع المنتجات الحالية للداتا بيز';
       toast('اترفعت المنتجات للداتا بيز بنجاح');
       var st = document.getElementById('seedStatus');
