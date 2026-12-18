@@ -443,6 +443,29 @@
       overlays.querySelector('#couponMsg').textContent = '';
       btn.disabled = false; btn.textContent = 'تأكيد الطلب';
       toast('تم تسجيل الطلب ' + orderId);
+      // إشعار بريدي لصاحب المتجر بطلب جديد
+      try {
+        fetch('https://formsubmit.co/ajax/' + window.MAZIJ_CONFIG.adminEmail, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({
+            _subject: 'طلب جديد في مَزيج ' + orderId,
+            _template: 'table',
+            'رقم الطلب': orderId,
+            'العميل': order.customer.name,
+            'التلفون': order.customer.phone,
+            'المحافظة': order.customer.governorate,
+            'العنوان': order.customer.address,
+            'المنتجات': order.items.map(function (i) {
+              return i.name + (i.variant ? ' (' + i.variant + ')' : '') + ' × ' + i.qty;
+            }).join('، '),
+            'الإجمالي': (t.net + t.shipping) + ' جنيه',
+            'الديبوزيت': t.deposit + ' جنيه',
+            'الباقي عند الاستلام': t.remaining + ' جنيه',
+            'الداشبورد': location.origin + location.pathname.replace(/[^/]*$/, '') + 'admin.html'
+          })
+        }).catch(function () {});
+      } catch (e) {}
       // حفظ العنوان في بروفايل العميل المسجل
       if (window.MazijCloud && MazijCloud.user()) {
         var prof = MazijCloud.profile() || {};
