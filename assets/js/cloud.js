@@ -207,6 +207,7 @@
           fn(list);
         });
       },
+      deleteOrder: function (order) { return F.deleteDoc(F.doc(db, 'orders', order.id)); },
       markOrderSeen: function (order) {
         return F.updateDoc(F.doc(db, 'orders', order.id), { seen: true });
       },
