@@ -131,7 +131,7 @@
     var body = el('div', null, 'بنحمّل طلباتك…');
     c.appendChild(body);
     parent.appendChild(c);
-    MazijCloud.myOrders().then(function (orders) {
+    MazijCloud.watchMyOrders(function (orders) {
       body.textContent = '';
       if (!orders.length) {
         body.appendChild(el('p', null, 'لسه معندكش طلبات. أول طلب تعمله هيظهر هنا بحالته.'));
@@ -143,6 +143,18 @@
         head.appendChild(el('span', null, 'طلب ' + o.id));
         head.appendChild(el('span', 'status-chip', o.status || 'جديد'));
         row.appendChild(head);
+        var steps = ['جديد', 'تم تأكيد الديبوزيت', 'جاري التجهيز', 'تم الشحن', 'تم التسليم'];
+        if (o.status === 'ملغي') {
+          row.appendChild(el('p', 'stock-low', 'الطلب ملغي'));
+        } else {
+          var idx = Math.max(0, steps.indexOf(o.status || 'جديد'));
+          var track = el('div', 'status-track');
+          steps.forEach(function (st, i) {
+            var step = el('span', 'status-step' + (i <= idx ? ' done' : ''), st);
+            track.appendChild(step);
+          });
+          row.appendChild(track);
+        }
         var date = o.createdAt ? new Date(o.createdAt).toLocaleDateString('ar-EG',
           { day: 'numeric', month: 'long', year: 'numeric' }) : '';
         if (date) row.appendChild(el('p', null, date));
@@ -158,8 +170,6 @@
           ' — الباقي عند الاستلام: ' + money(t.remaining || 0)));
         body.appendChild(row);
       });
-    }).catch(function () {
-      body.textContent = 'حصلت مشكلة في تحميل الطلبات، حدّث الصفحة.';
     });
   }
 
