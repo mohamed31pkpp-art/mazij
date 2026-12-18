@@ -27,7 +27,16 @@
       var f = (window.MAZIJ_CONFIG || {}).firebase || {};
       return Boolean(f.apiKey && f.projectId);
     },
-    getProducts: function () { return read(K.products, null) || JSON.parse(JSON.stringify(window.MAZIJ_SEED.products)); },
+    getProducts: function () {
+      var list = read(K.products, null) || JSON.parse(JSON.stringify(window.MAZIJ_SEED.products));
+      // نوتات العطور من الكتالوج دائمًا، حتى لو الكاش المحلي أقدم منها
+      var seedNotes = {};
+      window.MAZIJ_SEED.products.forEach(function (sp) {
+        if (sp.notes) seedNotes[sp.id] = sp.notes;
+      });
+      list.forEach(function (p) { if (seedNotes[p.id]) p.notes = seedNotes[p.id]; });
+      return list;
+    },
     saveProducts: function (p) { return write(K.products, p); },
     getSections: function () { return read(K.sections, null) || JSON.parse(JSON.stringify(window.MAZIJ_SEED.sections)); },
     saveSections: function (s) { return write(K.sections, s); },
