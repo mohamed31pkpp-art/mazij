@@ -46,16 +46,16 @@
     var mode = 'login';
     var form = el('form', 'form-grid');
     var nameLabel = el('label', 'field', 'الاسم');
-    var nameInput = el('input'); nameInput.autocomplete = 'name';
+    var nameInput = el('input'); nameInput.name = 'mazij-customer-name'; nameInput.autocomplete = 'off';
     nameLabel.appendChild(nameInput); nameLabel.hidden = true;
     form.appendChild(nameLabel);
     var phoneLabel = el('label', 'field', 'رقم الموبايل');
     var phoneInput = el('input'); phoneInput.type = 'tel'; phoneInput.inputMode = 'tel';
-    phoneInput.autocomplete = 'tel'; phoneInput.placeholder = '01xxxxxxxxx';
+    phoneInput.name = 'mazij-customer-phone'; phoneInput.autocomplete = 'off'; phoneInput.placeholder = '01xxxxxxxxx';
     phoneLabel.appendChild(phoneInput); form.appendChild(phoneLabel);
     var passLabel = el('label', 'field', 'كلمة السر');
     var passInput = el('input'); passInput.type = 'password';
-    passInput.autocomplete = 'current-password';
+    passInput.name = 'mazij-customer-pass'; passInput.autocomplete = 'off';
     passLabel.appendChild(passInput); form.appendChild(passLabel);
     var submitWrap = el('div');
     var submit = el('button', 'btn small', 'تسجيل الدخول'); submit.type = 'submit';
@@ -89,7 +89,7 @@
       mode = mode === 'login' ? 'register' : 'login';
       nameLabel.hidden = mode === 'login';
       submit.textContent = mode === 'login' ? 'تسجيل الدخول' : 'إنشاء الحساب';
-      passInput.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+      passInput.autocomplete = 'off';
       toggle.textContent = mode === 'login'
         ? 'لسه معندكش حساب؟ اعمل حساب برقم الموبايل' : 'عندك حساب؟ سجل دخولك';
     });
