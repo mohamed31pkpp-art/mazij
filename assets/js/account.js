@@ -94,6 +94,63 @@
         ? 'لسه معندكش حساب؟ اعمل حساب برقم الموبايل' : 'عندك حساب؟ سجل دخولك';
     });
     c.appendChild(toggle);
+    try {
+      if (localStorage.getItem('mazij_account_deleted_v1')) {
+        localStorage.removeItem('mazij_account_deleted_v1');
+        UI.toast('تم حذف حسابك، اعمل حساب جديد');
+      }
+    } catch (e) {}
+    c.appendChild(el('h3', null, 'أو بالجيميل وكلمة سر'));
+    var emode = 'login';
+    var eform = el('form', 'form-grid');
+    var enameLabel = el('label', 'field', 'الاسم الرباعي بالكامل');
+    var enameInput = el('input'); enameInput.name = 'mazij-email-name'; enameInput.autocomplete = 'off';
+    enameLabel.appendChild(enameInput); enameLabel.hidden = true; eform.appendChild(enameLabel);
+    var emailLabel = el('label', 'field', 'الجيميل');
+    var emailInput = el('input'); emailInput.type = 'email'; emailInput.inputMode = 'email';
+    emailInput.name = 'mazij-email-address'; emailInput.autocomplete = 'off'; emailInput.placeholder = 'name@gmail.com';
+    emailLabel.appendChild(emailInput); eform.appendChild(emailLabel);
+    var epassLabel = el('label', 'field', 'كلمة السر');
+    var epassInput = el('input'); epassInput.type = 'password';
+    epassInput.name = 'mazij-email-pass'; epassInput.autocomplete = 'off';
+    epassLabel.appendChild(epassInput); eform.appendChild(epassLabel);
+    var esubmitWrap = el('div');
+    var esubmit = el('button', 'btn small', 'تسجيل الدخول'); esubmit.type = 'submit';
+    esubmitWrap.appendChild(esubmit); eform.appendChild(esubmitWrap);
+    eform.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var email = emailInput.value.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { UI.toast('اكتب جيميل صحيح'); return; }
+      if (epassInput.value.length < 6) { UI.toast('كلمة السر لازم 6 حروف أو أرقام على الأقل'); return; }
+      if (emode === 'register' && !MazijStore.validFullName(enameInput.value)) { UI.toast('اكتب اسمك الحقيقي الرباعي بالكامل'); enameInput.focus(); return; }
+      esubmit.disabled = true;
+      MazijCloud.ready.then(function () {
+        return emode === 'register'
+          ? MazijCloud.registerEmail(enameInput.value.trim(), email, epassInput.value)
+          : MazijCloud.signInEmail(email, epassInput.value);
+      }).then(function () {
+        UI.toast(emode === 'register' ? 'اتعمل حسابك، أهلًا بيك في مَزيج' : 'أهلًا بيك في مَزيج');
+      }).catch(function (err) {
+        esubmit.disabled = false;
+        var code = err && err.code;
+        UI.toast(code === 'auth/email-already-in-use' ? 'الجيميل ده مسجل قبل كده، سجل دخولك'
+          : (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found')
+            ? 'الجيميل أو كلمة السر غلط، أو لسه معندكش حساب'
+            : code === 'auth/invalid-email' ? 'اكتب جيميل صحيح'
+            : 'مكملش، حاول تاني');
+      });
+    });
+    c.appendChild(eform);
+    var etoggle = el('button', 'btn ghost small', 'لسه معندكش حساب؟ اعمل حساب بالجيميل');
+    etoggle.type = 'button'; etoggle.style.marginTop = '14px';
+    etoggle.addEventListener('click', function () {
+      emode = emode === 'login' ? 'register' : 'login';
+      enameLabel.hidden = emode === 'login';
+      esubmit.textContent = emode === 'login' ? 'تسجيل الدخول' : 'إنشاء الحساب';
+      etoggle.textContent = emode === 'login'
+        ? 'لسه معندكش حساب؟ اعمل حساب بالجيميل' : 'عندك حساب؟ سجل دخولك';
+    });
+    c.appendChild(etoggle);
     host.appendChild(c);
     renderFavorites(host);
   }
@@ -168,6 +225,25 @@
           'الإجمالي: ' + money((t.net != null ? t.net : t.subtotal || 0) + (t.shipping || 0)) +
           ' — الديبوزيت: ' + money(t.deposit || 0) +
           ' — الباقي عند الاستلام: ' + money(t.remaining || 0)));
+        var delOrder = el('button', 'btn small ghost', 'حذف الطلب');
+        delOrder.type = 'button'; delOrder.style.marginTop = '10px';
+        delOrder.addEventListener('click', function () {
+          if (!delOrder.dataset.armed) {
+            delOrder.dataset.armed = '1';
+            delOrder.textContent = 'متأكد؟ اضغط تاني للحذف';
+            setTimeout(function () { delete delOrder.dataset.armed; delOrder.textContent = 'حذف الطلب'; }, 4000);
+            return;
+          }
+          delOrder.disabled = true;
+          MazijCloud.deleteMyOrder(o).then(function () {
+            UI.toast('اتحذف الطلب ' + o.id);
+          }).catch(function () {
+            delOrder.disabled = false; delete delOrder.dataset.armed;
+            delOrder.textContent = 'حذف الطلب';
+            UI.toast('الحذف مكملش، حاول تاني');
+          });
+        });
+        row.appendChild(delOrder);
         body.appendChild(row);
       });
     });
@@ -260,5 +336,6 @@
 
   MazijCloud.ready.then(render);
   MazijCloud.onAuth(function () { if (MazijCloud.user() || host.dataset.done) render(); host.dataset.done = '1'; });
+  document.addEventListener('mazij:account-deleted', function () { render(); });
   document.addEventListener('mazij:orders-claimed', function () { if (MazijCloud.user()) render(); });
 })();
