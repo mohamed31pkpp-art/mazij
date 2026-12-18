@@ -366,7 +366,23 @@
       var p = products.find(function (x) { return x.id === id; });
       if (p) picksHost.appendChild(cardFor(p, sectionTitle(p.section)));
     });
+    var ps = document.getElementById('picksSkeleton'); if (ps) ps.hidden = true;
+    if (!winterHost.children.length) winterHost.appendChild(el('p', 'empty-note', 'الاستوك الشتوي بيتحمل، افتح صفحة العطور لعرض كل الأنواع.'));
+    if (!picksHost.children.length) { var pf = document.getElementById('picksFallback'); if (pf) pf.hidden = false; }
     hideSkeleton();
+    if (window.MazijCloud && MazijCloud.listReviews) MazijCloud.ready.then(function () {
+      return MazijCloud.listReviews();
+    }).then(function (reviews) {
+      var host = document.getElementById('reviewsGrid');
+      if (!host || !reviews.length) return;
+      reviews.forEach(function (r) {
+        var card = el('article', 'review-card');
+        card.appendChild(el('div', 'review-stars', '★★★★★'.slice(0, Math.max(1, Math.min(5, r.stars || 5)))));
+        card.appendChild(el('p', null, r.text || ''));
+        card.appendChild(el('strong', null, r.name || 'عميل مَزيج'));
+        host.insertBefore(card, host.firstChild);
+      });
+    }).catch(function () {});
   }
 
   if (page === 'perfumes') {
@@ -449,10 +465,14 @@
   function initPackage() {
     var grid = document.getElementById('pkgGrid');
     if (!grid) return;
-    var names = [];
+    var names = [], genderOf = {};
     products.forEach(function (p) {
-      if (p.type === 'perfume' && names.indexOf(p.name) === -1) names.push(p.name);
+      if (p.type === 'perfume' && names.indexOf(p.name) === -1) {
+        names.push(p.name);
+        genderOf[p.name] = p.section === 'women-perfume' ? 'women' : 'men';
+      }
     });
+    var genderFilter = 'all';
     var selected = [];
     var size = 10;
     var labels = {};
@@ -472,7 +492,7 @@
     });
     function refresh() {
       document.getElementById('pkgCount').textContent =
-        'اخترت ' + selected.length + ' من 6 أنواع';
+        'تم اختيار ' + selected.length + ' من 6';
       document.getElementById('pkgAdd').disabled = selected.length !== 6;
       names.forEach(function (name) {
         var item = labels[name];
@@ -502,10 +522,22 @@
     document.getElementById('pkg10').addEventListener('click', function () { setSize(10); });
     document.getElementById('pkg5').addEventListener('click', function () { setSize(5); });
     var pkgSearch = document.getElementById('pkgSearch');
-    if (pkgSearch) pkgSearch.addEventListener('input', function () {
-      var q = UI.normalize(pkgSearch.value);
+    function applyPkgFilter() {
+      var q = pkgSearch ? UI.normalize(pkgSearch.value) : '';
       names.forEach(function (name) {
-        labels[name].label.hidden = q && UI.normalize(name).indexOf(q) === -1;
+        labels[name].label.hidden =
+          (q && UI.normalize(name).indexOf(q) === -1) ||
+          (genderFilter !== 'all' && genderOf[name] !== genderFilter);
+      });
+    }
+    if (pkgSearch) pkgSearch.addEventListener('input', applyPkgFilter);
+    document.querySelectorAll('[data-pkg-gender]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        genderFilter = b.dataset.pkgGender;
+        document.querySelectorAll('[data-pkg-gender]').forEach(function (x) {
+          x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+        });
+        applyPkgFilter();
       });
     });
     document.getElementById('pkgAdd').addEventListener('click', function () {
