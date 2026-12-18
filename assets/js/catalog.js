@@ -239,7 +239,7 @@
     if (p.sub === 'metal-men') return { gender: 'men', types: ['metal'] };
     if (p.sub === 'rubber-fabric') return { gender: 'men', types: ['rubber'] };
     if (p.sub === 'digital-sport') {
-      if (p.id === 'watch-108') return { gender: 'kids', types: ['digital'] };
+      if (p.sub === 'kids' || p.id === 'watch-108') return { gender: 'kids', types: ['digital'] };
       if (p.id === 'watch-110') return { gender: 'women', types: ['digital', 'metal'] };
       if (p.id === 'watch-109') return { gender: 'men', types: ['digital', 'metal'] };
       if (p.id === 'watch-105' || p.id === 'watch-106') return { gender: 'men', types: ['digital', 'rubber'] };
@@ -328,7 +328,7 @@
         cfg.groups.forEach(function (g) {
           var items = list.filter(function (p) { return cfg.groupOf(p) === g.id; });
           if (!items.length) return;
-          var head = el('div', 'group-head');
+          var head = el('div', 'group-head'); head.id = g.id;
           head.appendChild(el('h2', null, g.title));
           head.appendChild(el('span', 'rule'));
           head.appendChild(el('span', 'count', items.length + ' منتج'));
@@ -378,7 +378,8 @@
       reviews.forEach(function (r) {
         var card = el('article', 'review-card');
         card.appendChild(el('div', 'review-stars', '★★★★★'.slice(0, Math.max(1, Math.min(5, r.stars || 5)))));
-        card.appendChild(el('p', null, r.text || ''));
+        if (r.image) { var rim = el('img'); rim.src = r.image; rim.alt = 'رأي عميل حقيقي في مَزيج'; rim.loading = 'lazy'; card.appendChild(rim); }
+        if (r.text) card.appendChild(el('p', null, r.text));
         card.appendChild(el('strong', null, r.name || 'عميل مَزيج'));
         host.insertBefore(card, host.firstChild);
       });
@@ -412,7 +413,7 @@
       hostId: 'gridHost',
       list: products.filter(function (p) { return p.section === 'watches'; }),
       genderChips: [
-        { id: 'all', label: 'الكل' }, { id: 'men', label: 'رجالي' }, { id: 'women', label: 'حريمي' }
+        { id: 'all', label: 'الكل' }, { id: 'men', label: 'رجالي' }, { id: 'women', label: 'حريمي' }, { id: 'kids', label: 'ساعات أطفال' }
       ],
       typeChips: [
         { id: 'all', label: 'كل الأنواع' }, { id: 'leather', label: 'جلد' },
@@ -577,3 +578,24 @@
     });
   });
 })();
+
+  // روابط السكاشن: بعد تحميل المنتجات انزل للسكشن المطلوب واثبت عنده
+  (function hashScroll() {
+    function go() {
+      var id = decodeURIComponent((location.hash || '').slice(1));
+      if (!id) return;
+      var t = document.getElementById(id);
+      if (t) t.scrollIntoView({ block: 'start' });
+    }
+    if (location.hash) { [50, 300, 800, 1600].forEach(function (ms) { setTimeout(go, ms); }); }
+    window.addEventListener('hashchange', function () { setTimeout(go, 30); });
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a[href*="#"]');
+      if (!a) return;
+      var url;
+      try { url = new URL(a.href, location.href); } catch (err) { return; }
+      if (url.pathname === location.pathname && url.hash) {
+        setTimeout(go, 30); setTimeout(go, 350);
+      }
+    });
+  })();
