@@ -654,8 +654,37 @@
     if (p.caseIncluded) badges.appendChild(el('span', 'badge', 'مع العلبة والمنديل'));
     if (p.type === 'musk') badges.appendChild(el('span', 'badge', 'بليه 7 جرام خام'));
     if (badges.children.length) info.appendChild(badges);
-    info.appendChild(el('div', 'price', money(p.price)));
+    var isPerfume = p.type === 'perfume' && p.prices;
+    var PV = [
+      { key: '100', label: '100 مل', img: 'assets/img/bottle-100ml.webp' },
+      { key: '50', label: '50 مل', img: 'assets/img/bottle-50ml.webp' },
+      { key: '30', label: '30 مل', img: 'assets/img/bottle-30ml.webp' },
+      { key: 'plain30', label: 'زجاجة عادية 30 مل', price: 150, img: 'assets/img/plain-bottle-30ml.webp' },
+      { key: 'plain50', label: 'زجاجة عادية 50 مل', price: 200, img: 'assets/img/plain-bottle-50ml.webp' },
+      { key: 'tester10', label: 'تيستر 10 مل', price: 60, img: 'assets/img/testers-5-10ml.webp' },
+      { key: 'tester5', label: 'تيستر 5 مل', price: 30, img: 'assets/img/testers-5-10ml.webp' }
+    ];
+    function pvPrice(v) { return v.price != null ? v.price : p.prices[v.key]; }
+    var priceEl = el('div', 'price', money(isPerfume ? pvPrice(PV[0]) : p.price));
+    info.appendChild(priceEl);
     if (p.details) info.appendChild(el('p', 'details', p.details));
+    var sizeSelect = null;
+    if (isPerfume) {
+      info.appendChild(el('div', 'opt-label', 'اختر الحجم:'));
+      sizeSelect = el('select', 'size-select');
+      sizeSelect.setAttribute('aria-label', 'اختيار حجم ' + p.name);
+      PV.forEach(function (v, i) {
+        var o = el('option', null, v.label + ' — ' + money(pvPrice(v)));
+        o.value = String(i);
+        sizeSelect.appendChild(o);
+      });
+      sizeSelect.addEventListener('change', function () {
+        var v = PV[+sizeSelect.value];
+        priceEl.textContent = money(pvPrice(v));
+        currentSrc = v.img; renderMain();
+      });
+      info.appendChild(sizeSelect);
+    }
 
     var chosenOption = p.options && p.options.length ? p.options[0] : null;
     if (chosenOption) {
@@ -706,6 +735,13 @@
     add.style.marginTop = '22px'; add.style.width = '100%';
     add.setAttribute('aria-label', 'إضافة ' + p.name + ' للسلة');
     add.addEventListener('click', function () {
+      if (isPerfume && sizeSelect) {
+        var v = PV[+sizeSelect.value];
+        addToCart({ id: p.id + '-' + v.key, productId: p.id, name: p.name,
+          variant: v.label, price: pvPrice(v), image: v.img });
+        closeModal();
+        return;
+      }
       var extra = caseCb && caseCb.checked ? 50 : 0;
       var variant = (chosenOption ? chosenOption.label : '') +
         (extra ? (chosenOption ? ' — ' : '') + 'مع علبة ومنديل' : '');
