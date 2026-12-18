@@ -238,8 +238,8 @@
     if (p.sub === 'leather-men') return { gender: 'men', types: ['leather'] };
     if (p.sub === 'metal-men') return { gender: 'men', types: ['metal'] };
     if (p.sub === 'rubber-fabric') return { gender: 'men', types: ['rubber'] };
+    if (p.sub === 'kids' || p.id === 'watch-108' || (p.name || '').indexOf('أطفال') !== -1) return { gender: 'kids', types: ['digital'] };
     if (p.sub === 'digital-sport') {
-      if (p.sub === 'kids' || p.id === 'watch-108') return { gender: 'kids', types: ['digital'] };
       if (p.id === 'watch-110') return { gender: 'women', types: ['digital', 'metal'] };
       if (p.id === 'watch-109') return { gender: 'men', types: ['digital', 'metal'] };
       if (p.id === 'watch-105' || p.id === 'watch-106') return { gender: 'men', types: ['digital', 'rubber'] };
