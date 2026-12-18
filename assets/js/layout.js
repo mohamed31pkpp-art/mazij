@@ -37,7 +37,7 @@
     toastEl.textContent = msg;
     toastEl.classList.add('show');
     clearTimeout(toastEl._h);
-    toastEl._h = setTimeout(function () { toastEl.classList.remove('show'); }, 2800);
+    toastEl._h = setTimeout(function () { toastEl.classList.remove('show'); }, 2000);
   }
 
   // ---------- الهيكل الثابت ----------
@@ -249,7 +249,8 @@
     if (found) found.qty++; else { item.qty = 1; cart.push(item); }
     orderJustPlaced = false;
     MazijStore.saveCart(cart);
-    renderCartCount(); renderCart();
+
+  renderCartCount(); renderCart();
     toast('اتضاف للسلة: ' + item.name);
   }
   function openCart() {
@@ -520,6 +521,111 @@
     document.body.style.overflow = 'hidden';
     close.focus();
   }
+
+    // ---------- زر الرجوع لفوق ----------
+  var topBtn = el('button', 'back-top');
+  topBtn.type = 'button';
+  topBtn.setAttribute('aria-label', 'الرجوع لأعلى الصفحة');
+  topBtn.appendChild(icon('ri-arrow-left-line'));
+  document.body.appendChild(topBtn);
+  function syncTopBtn() {
+    topBtn.classList.toggle('show', window.scrollY > 600);
+  }
+  window.addEventListener('scroll', syncTopBtn, { passive: true });
+  syncTopBtn();
+  topBtn.addEventListener('click', function () {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  // ---------- ثلج خفيف في الموقع كله ----------
+  (function snow() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var canvas = el('canvas', 'snow-canvas');
+    canvas.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(canvas);
+    var ctx = canvas.getContext('2d');
+    var flakes = [];
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      var count = Math.min(130, Math.round(canvas.width / 11));
+      flakes = [];
+      for (var i = 0; i < count; i++) {
+        flakes.push({
+          x: Math.random() * canvas.width,
+          y: Math.random() * canvas.height,
+          r: 0.8 + Math.random() * 2.4,
+          speed: 22 + Math.random() * 48,
+          sway: Math.random() * Math.PI * 2,
+          alpha: 0.25 + Math.random() * 0.6
+        });
+      }
+    }
+    resize();
+    window.addEventListener('resize', resize);
+    var last = performance.now();
+    function frame(now) {
+      var dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (!document.hidden) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#fffdf6';
+        flakes.forEach(function (f) {
+          f.y += f.speed * dt;
+          f.sway += dt * 0.8;
+          f.x += Math.sin(f.sway) * 14 * dt;
+          if (f.y > canvas.height + 6) { f.y = -6; f.x = Math.random() * canvas.width; }
+          if (f.x > canvas.width + 6) f.x = -6;
+          if (f.x < -6) f.x = canvas.width + 6;
+          ctx.globalAlpha = f.alpha;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  })();
+
+  // ---------- فيديو الواجهة: يتحمّل بعد فتح الصفحة لتسريعها ----------
+  (function heroVideo() {
+    var video = document.getElementById('winterHeroVideo');
+    var btn = document.getElementById('soundBtn');
+    if (!video) return;
+    function start(src) {
+      video.src = src;
+      var p = video.play();
+      if (p && p.catch) p.catch(function () {});
+    }
+    var meta = document.querySelector('meta[name="mazij-video-chunks"]');
+    var chunks = meta ? parseInt(meta.content, 10) : 0;
+    if (chunks > 0) {
+      var load = function () {
+        var i = 1;
+        (function next() {
+          if (i > chunks) { if (window.MAZIJ_VIDEO) start(window.MAZIJ_VIDEO); return; }
+          var s = document.createElement('script');
+          s.src = 'assets/js/video-' + i + '.js';
+          i++;
+          s.onload = next;
+          s.onerror = next;
+          document.body.appendChild(s);
+        })();
+      };
+      if (document.readyState === 'complete') load();
+      else window.addEventListener('load', load);
+    } else {
+      start('assets/video/mazij-winter-hero.mp4');
+    }
+    if (btn) btn.addEventListener('click', function () {
+      video.muted = !video.muted;
+      btn.textContent = video.muted ? 'تشغيل الصوت' : 'كتم الصوت';
+      btn.setAttribute('aria-pressed', video.muted ? 'false' : 'true');
+      if (!video.muted) { var p = video.play(); if (p && p.catch) p.catch(function () {}); }
+    });
+  })();
 
   renderCartCount();
 
