@@ -13,6 +13,7 @@
     return;
   }
   var UI = window.MazijUI;
+  var NO_ONHAND = { 'watch-142': 1, 'watch-83': 1, 'watch-144': 1 };
   var el = UI.el, money = UI.money;
   var products, sections;
   try {
@@ -167,7 +168,7 @@
     if (p.caseIncluded) badges.appendChild(el('span', 'badge', 'مع العلبة والمنديل'));
     if (p.type === 'musk') badges.appendChild(el('span', 'badge', 'بليه 7 جرام خام'));
     if (p.options && p.options.length) badges.appendChild(el('span', 'badge', 'متعدد الألوان'));
-    if (p.type === 'watch') {
+    if (p.type === 'watch' && !NO_ONHAND[p.id]) {
       var oh = el('button', 'badge onhand-hint', 'شوفها على الإيد');
       oh.type = 'button';
       oh.setAttribute('aria-label', 'عرض ' + p.name + ' على الإيد');
