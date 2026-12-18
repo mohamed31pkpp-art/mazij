@@ -1,17 +1,15 @@
 // إعدادات متجر مَزيج
-// لربط Firebase: أنشئ مشروعًا على console.firebase.google.com بحساب Mohamed،
-// فعّل Firestore وAuthentication (Google)، ثم الصق إعدادات الويب هنا.
-// بدون إعدادات يعمل الموقع بوضع محلي (localStorage) على نفس الجهاز فقط.
+// مربوط بمشروع Firebase الخاص بـMohamed (mazij-store) على الخطة المجانية.
 window.MAZIJ_CONFIG = {
   whatsapp: '201093159368',
   depositNumber: '01093159368',
   firebase: {
-    apiKey: '',
-    authDomain: '',
-    projectId: '',
-    storageBucket: '',
-    messagingSenderId: '',
-    appId: ''
+    apiKey: 'AIzaSyBl5Xh4Fi22jojKyaoJ7RJi16j8aoU9cYo',
+    authDomain: 'mazij-store.firebaseapp.com',
+    projectId: 'mazij-store',
+    storageBucket: 'mazij-store.firebasestorage.app',
+    messagingSenderId: '649589473734',
+    appId: '1:649589473734:web:5082ef0b727945288bf2c7'
   },
   adminEmail: 'mohamed31pkpp@gmail.com'
 };
