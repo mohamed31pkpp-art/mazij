@@ -35,15 +35,18 @@
   }
   var toastEl;
   function toast(msg) {
-    toastEl.textContent = msg;
-    toastEl.classList.add('show');
+    if (!toastEl) return;
     clearTimeout(toastEl._h);
+    toastEl.classList.remove('show');
+    toastEl.textContent = msg;
+    void toastEl.offsetWidth;
+    toastEl.classList.add('show');
     toastEl._h = setTimeout(function () { toastEl.classList.remove('show'); }, 2000);
   }
 
   // ---------- الهيكل الثابت ----------
   var page = document.body.dataset.page || '';
-  var headerHost = el('div');
+  var headerHost = el('div', 'header-host');
   headerHost.innerHTML =
     '<div class="topbar">بمناسبة افتتاح الموقع: خصم 10% بكوبون MAZIJ10 — التوصيل داخل ميت سلسيل 10 جنيهات، وداخل الدقهلية 60، وخارجها 120، ومجاني فوق 3000 جنيه</div>' +
     '<header class="site"><div class="wrap header-in">' +

@@ -24,8 +24,13 @@
   function money(n) { return Number(n).toLocaleString('ar-EG') + ' جنيه'; }
   function toast(msg) {
     var t = document.getElementById('toast');
-    t.textContent = msg; t.classList.add('show');
-    clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 2600);
+    if (!t) return;
+    clearTimeout(t._h);
+    t.classList.remove('show');
+    t.textContent = msg;
+    void t.offsetWidth;
+    t.classList.add('show');
+    t._h = setTimeout(function () { t.classList.remove('show'); }, 2000);
   }
   function armed(btn, label) {
     if (!btn.dataset.armed) {
@@ -286,6 +291,28 @@
         });
         head.appendChild(closeBtn);
       }
+      var delBtn = el('button', 'btn small ghost danger order-delete', 'حذف الطلب');
+      delBtn.type = 'button';
+      delBtn.setAttribute('aria-label', 'حذف طلب ' + o.id);
+      delBtn.addEventListener('click', function () {
+        if (delBtn.dataset.armed !== '1') {
+          delBtn.dataset.armed = '1'; delBtn.textContent = 'اضغط تاني لتأكيد الحذف';
+          setTimeout(function () { delBtn.dataset.armed = ''; delBtn.textContent = 'حذف الطلب'; }, 3000);
+          return;
+        }
+        delBtn.disabled = true;
+        var done = function () {
+          orders = orders.filter(function (x) { return x.id !== o.id; });
+          MazijStore.saveOrders(orders);
+          renderStats(); renderOrders(); renderReports();
+          toast('اتحذف طلب ' + o.id);
+        };
+        if (isCloudAdmin()) {
+          cloud.admin.deleteOrder(o).then(done)
+            .catch(function () { delBtn.disabled = false; toast('حذف الطلب مكملش'); });
+        } else done();
+      });
+      head.appendChild(delBtn);
       card.appendChild(head);
       var details = el('div', 'order-details');
       details.hidden = true;
@@ -687,13 +714,13 @@
       btn.disabled = false; btn.textContent = 'رفع المنتجات الحالية للداتا بيز';
       toast('اترفعت المنتجات للداتا بيز بنجاح');
       var st = document.getElementById('seedStatus');
-      if (st) st.textContent = 'اترفعت المنتجات للداتا بيز بنجاح';
+      if (st) { st.textContent = 'اترفعت المنتجات للداتا بيز بنجاح'; setTimeout(function () { st.textContent = ''; }, 2000); }
     }).catch(function (err) {
       btn.disabled = false; btn.textContent = 'رفع المنتجات الحالية للداتا بيز';
       var msg = 'الرفع مكملش: ' + ((err && (err.code || err.message)) || 'خطأ غير معروف');
       toast(msg);
       var st = document.getElementById('seedStatus');
-      if (st) st.textContent = msg;
+      if (st) { st.textContent = msg; setTimeout(function () { st.textContent = ''; }, 2000); }
     });
   });
   if (cloudOn) {
