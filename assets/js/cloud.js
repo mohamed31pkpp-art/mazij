@@ -348,7 +348,7 @@
         var q = F.query(F.collection(db, 'analytics'), F.orderBy('createdAt', 'desc'), F.limit(2000));
         return F.getDocs(q).then(function (snap) {
           var list = [];
-          snap.forEach(function (d) { list.push(d.data()); });
+          snap.forEach(function (d) { list.push(Object.assign({ docId: d.id }, d.data())); });
           return list;
         });
       },
@@ -374,6 +374,14 @@
         return F.setDoc(F.doc(db, 'reviews', id), clean(copy), { merge: true });
       },
       deleteReview: function (id) { return F.deleteDoc(F.doc(db, 'reviews', id)); },
+      deleteActivity: function (id) { return F.deleteDoc(F.doc(db, 'analytics', id)); },
+      clearActivity: function () {
+        return F.getDocs(F.collection(db, 'analytics')).then(function (snap) {
+          var jobs = [];
+          snap.forEach(function (d) { jobs.push(F.deleteDoc(F.doc(db, 'analytics', d.id))); });
+          return Promise.all(jobs);
+        });
+      },
       watchPresence: function (fn) {
         return F.onSnapshot(F.collection(db, 'presence'), function (snap) {
           var now = Date.now(), online = [];
