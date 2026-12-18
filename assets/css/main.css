@@ -1018,3 +1018,5 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
 .maintenance-box img{width:110px;border-radius:50%;border:2px solid var(--gold)}
 .maintenance-box h2{font-size:2rem;margin:18px 0 8px}
 .maintenance-box p{color:var(--muted);font-size:1.1rem;margin:0 0 22px}
+
+.pickup-info{border:1px solid var(--gold);border-radius:12px;padding:12px 14px;color:var(--gold2);font-weight:700}
