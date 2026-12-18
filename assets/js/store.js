@@ -11,6 +11,10 @@
     try { localStorage.setItem(key, JSON.stringify(value)); return true; }
     catch (e) { return false; }
   }
+  // حلّ مسار الصورة: في النسخة المنشورة تُضمّن الصور كـdata URI في MAZIJ_IMAGES
+  window.MazijImg = function (path) {
+    return (window.MAZIJ_IMAGES && window.MAZIJ_IMAGES[path]) || path;
+  };
   window.MazijStore = {
     keys: K,
     firebaseConfigured: function () {
