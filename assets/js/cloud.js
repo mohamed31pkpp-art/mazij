@@ -329,6 +329,15 @@
         var products = [];
         snap.forEach(function (d) { products.push(Object.assign({ id: d.id }, d.data())); });
         products.sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); });
+        // نوتات العطور مصدرها كتالوج الموقع: تُفرض من الـseed حتى لا تضيع
+        // لو نسخة الداتا بيز أقدم منها (قبل إعادة رفع المنتجات من الداشبورد)
+        var seedNotes = {};
+        ((window.MAZIJ_SEED || {}).products || []).forEach(function (sp) {
+          if (sp.notes) seedNotes[sp.id] = sp.notes;
+        });
+        products.forEach(function (p) {
+          if (seedNotes[p.id]) p.notes = seedNotes[p.id];
+        });
         MazijStore.saveProducts(products);
       }
       if (settingsSnap.exists()) {
