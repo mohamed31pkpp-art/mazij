@@ -803,9 +803,32 @@
       row.appendChild(el('strong', null, personAr(e)));
       row.appendChild(el('span', null, what));
       row.appendChild(el('small', null, [fmtTime(e.createdAt), personMeta(e), pageAr(e)].filter(Boolean).join(' · ')));
+      if (e.docId) {
+        var delA = el('button', 'btn ghost small danger', 'حذف'); delA.type = 'button';
+        delA.setAttribute('aria-label', 'حذف هذا النشاط من السجل');
+        delA.addEventListener('click', function () {
+          if (delA.dataset.armed !== '1') { delA.dataset.armed = '1'; delA.textContent = 'اضغط تاني للحذف'; setTimeout(function(){ delA.dataset.armed=''; delA.textContent='حذف'; }, 3000); return; }
+          delA.disabled = true;
+          cloud.admin.deleteActivity(e.docId).then(function () {
+            statsEvents = statsEvents.filter(function (x) { return x.docId !== e.docId; });
+            renderStatsTab(); toast('اتحذف النشاط من السجل');
+          }).catch(function () { delA.disabled = false; toast('الحذف مكملش'); });
+        });
+        row.appendChild(delA);
+      }
       feed.appendChild(row);
     });
   }
+  var clearAct = document.getElementById('clearActivity');
+  if (clearAct) clearAct.addEventListener('click', function () {
+    if (!isCloudAdmin()) return;
+    if (clearAct.dataset.armed !== '1') { clearAct.dataset.armed = '1'; clearAct.textContent = 'اضغط تاني لحذف السجل كله نهائيًا'; setTimeout(function(){ clearAct.dataset.armed=''; clearAct.textContent='حذف سجل النشاط كله'; }, 3500); return; }
+    clearAct.disabled = true;
+    cloud.admin.clearActivity().then(function () {
+      statsEvents = []; renderStatsTab(); toast('اتحذف سجل النشاط كله');
+    }).catch(function () { toast('حذف السجل مكملش'); })
+      .then(function () { clearAct.disabled = false; clearAct.dataset.armed=''; clearAct.textContent='حذف سجل النشاط كله'; });
+  });
   ['activitySearch','activityFilter'].forEach(function (id) {
     var n = document.getElementById(id);
     if (n) n.addEventListener('input', renderActivity);
@@ -871,6 +894,7 @@
         var row = el('div', 'activity-row');
         row.appendChild(el('strong', null, (r.name || '') + ' — ' + (r.stars || 5) + ' نجوم'));
         row.appendChild(el('span', null, r.text || ''));
+        if (r.image) { var th = el('img'); th.src = r.image; th.alt = 'صورة رأي عميل'; th.style.cssText = 'width:90px;border-radius:10px'; row.appendChild(th); }
         var del = el('button', 'btn ghost small danger', 'حذف الرأي'); del.type = 'button';
         del.addEventListener('click', function () {
           cloud.admin.deleteReview(r.id).then(loadReviewsAdmin).catch(function () { toast('الحذف مكملش'); });
@@ -879,13 +903,18 @@
       });
     }).catch(function () {});
   }
-  var maintenanceOn = false;
+  var maintenanceOn = null; // null = لسه بنحمّل الحالة الحقيقية
   function renderMaintenance() {
     var st = document.getElementById('maintenanceStatus');
     var btn = document.getElementById('maintenanceToggle');
     if (!st || !btn) return;
+    if (maintenanceOn === null) {
+      st.textContent = 'بنحمّل حالة وضع الصيانة…';
+      btn.textContent = '…'; btn.disabled = true; return;
+    }
+    btn.disabled = false;
     st.textContent = maintenanceOn ? 'وضع الصيانة شغال دلوقتي — الموقع مقفول للزوار' : 'وضع الصيانة مقفول — الموقع مفتوح للكل';
-    btn.textContent = maintenanceOn ? 'إلغاء التعطيل وفتح الموقع' : 'تفعيل التعطيل المؤقت';
+    btn.textContent = maintenanceOn ? 'قفل وضع الصيانة وفتح الموقع' : 'تفعيل وضع الصيانة';
     btn.dataset.armed = '';
   }
   function loadMaintenance() {
@@ -894,28 +923,45 @@
   }
   var maintBtn = document.getElementById('maintenanceToggle');
   if (maintBtn) maintBtn.addEventListener('click', function () {
-    if (!isCloudAdmin()) return;
+    if (!isCloudAdmin() || maintenanceOn === null) return;
+    var target = !maintenanceOn;
     if (maintBtn.dataset.armed !== '1') {
       maintBtn.dataset.armed = '1';
-      maintBtn.textContent = maintenanceOn ? 'اضغط تاني لفتح الموقع' : 'اضغط تاني لتفعيل الصيانة وقفل الموقع للزوار';
+      maintBtn.textContent = target ? 'اضغط تاني لتأكيد تفعيل وضع الصيانة' : 'اضغط تاني لتأكيد قفل وضع الصيانة';
       setTimeout(renderMaintenance, 3500);
       return;
     }
     maintBtn.disabled = true;
-    cloud.admin.saveSettings({ maintenance: !maintenanceOn }).then(function () {
-      toast(!maintenanceOn ? 'اتفعّل وضع الصيانة' : 'الموقع اتفتح للكل');
-    }).catch(function () { toast('الحفظ مكملش'); })
-      .then(function () { maintBtn.disabled = false; });
+    cloud.admin.saveSettings({ maintenance: target }).then(function () {
+      maintenanceOn = target; renderMaintenance();
+      toast(target ? 'تم تفعيل وضع الصيانة' : 'تم قفل وضع الصيانة');
+    }).catch(function () { toast('الحفظ مكملش'); renderMaintenance(); });
   });
   var reviewForm = document.getElementById('reviewForm');
   if (reviewForm) reviewForm.addEventListener('submit', function (e) {
     e.preventDefault();
     if (!isCloudAdmin()) return;
     var fd = new FormData(reviewForm);
-    cloud.admin.saveReview({ name: fd.get('name'), stars: +fd.get('stars') || 5,
-      text: fd.get('text'), approved: true, createdAt: new Date().toISOString() })
-      .then(function () { reviewForm.reset(); loadReviewsAdmin(); toast('اتنشر رأي العميل'); })
-      .catch(function () { toast('نشر الرأي مكملش'); });
+    var file = fd.get('image');
+    var save = function (image) {
+      if (!image && !(fd.get('text') || '').trim()) { toast('اكتب نص الرأي أو ارفع صورة'); return; }
+      cloud.admin.saveReview({ name: fd.get('name'), stars: +fd.get('stars') || 5,
+        text: fd.get('text'), image: image || '', approved: true, createdAt: new Date().toISOString() })
+        .then(function () { reviewForm.reset(); var pv=document.getElementById('reviewPreview'); if(pv)pv.hidden=true; loadReviewsAdmin(); toast('اتنشر رأي العميل'); })
+        .catch(function () { toast('نشر الرأي مكملش'); });
+    };
+    if (file && file.size) {
+      var img = new Image();
+      img.onload = function () {
+        var scale = Math.min(1, 800 / Math.max(img.width, img.height));
+        var cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        save(cv.toDataURL('image/jpeg', 0.72));
+      };
+      img.onerror = function () { toast('الصورة مكملتش'); };
+      img.src = URL.createObjectURL(file);
+    } else save('');
   });
 
   // ---------- التقارير ----------

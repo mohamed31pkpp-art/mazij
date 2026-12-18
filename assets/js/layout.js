@@ -244,7 +244,11 @@
             '<h3>بيانات التوصيل</h3>' +
             '<label class="field">الاسم الرباعي بالكامل<input type="text" name="name" autocomplete="name" required></label>' +
             '<label class="field">رقم التلفون<input type="tel" name="phone" autocomplete="tel" inputmode="tel" required placeholder="01xxxxxxxxx"></label>' +
-            '<label class="field">منطقة التوصيل<select name="zone" id="zoneSelect" required>' +
+            '<fieldset class="delivery-method"><legend>طريقة الاستلام</legend><div class="delivery-options">' +
+              '<label class="delivery-option"><input type="radio" name="deliveryMethod" value="delivery" checked><span><strong>توصيل لحد البيت</strong><small>الشحن والديبوزيت حسب المنطقة</small></span></label>' +
+              '<label class="delivery-option pickup-option"><input type="radio" name="deliveryMethod" value="pickup"><span><strong>استلام من المحل</strong><small>بدون شحن وبدون ديبوزيت — الدفع عند الاستلام</small></span></label>' +
+            '</div></fieldset>' +
+            '<label class="field" id="zoneField">منطقة التوصيل<select name="zone" id="zoneSelect" required>' +
               '<option value="">اختر منطقة التوصيل</option>' +
               '<option value="mit-salsil">داخل ميت سلسيل — 10 جنيهات</option>' +
               '<option value="dakahlia">داخل الدقهلية — 60 جنيهًا</option>' +
@@ -404,9 +408,27 @@
     }
   }
 
+  function syncDeliveryUI() {
+    var z = overlays.querySelector('#zoneSelect');
+    var pickup = z.value === 'pickup';
+    overlays.querySelectorAll('input[name="deliveryMethod"]').forEach(function (r) {
+      r.checked = pickup ? r.value === 'pickup' : r.value === 'delivery';
+    });
+    overlays.querySelector('#zoneField').hidden = pickup;
+    z.required = !pickup;
+  }
+  overlays.querySelectorAll('input[name="deliveryMethod"]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      var z = overlays.querySelector('#zoneSelect');
+      if (r.value === 'pickup') z.value = 'pickup';
+      else if (z.value === 'pickup') z.value = '';
+      z.dispatchEvent(new Event('change'));
+    });
+  });
   overlays.querySelector('#zoneSelect').addEventListener('change', function (e) {
     var gov = overlays.querySelector('select[name="governorate"]');
     var pickup = e.target.value === 'pickup';
+    syncDeliveryUI();
     if (e.target.value === 'mit-salsil' || e.target.value === 'dakahlia' || pickup) gov.value = 'الدقهلية';
     overlays.querySelector('#pickupInfo').hidden = !pickup;
     overlays.querySelector('#govField').hidden = pickup;
@@ -973,7 +995,10 @@
     }
     if (btn) btn.addEventListener('click', function () {
       video.muted = !video.muted;
-      btn.innerHTML = '<i class="' + (video.muted ? 'ri-volume-mute-line' : 'ri-volume-up-line') + '" aria-hidden="true"></i>';
+      var waves = btn.querySelector('.sound-waves'), x = btn.querySelector('.sound-x'), lbl = btn.querySelector('#soundLabel');
+      if (waves) waves.hidden = video.muted;
+      if (x) x.hidden = !video.muted;
+      if (lbl) lbl.textContent = video.muted ? 'تشغيل الصوت' : 'كتم الصوت';
       btn.setAttribute('aria-label', video.muted ? 'تشغيل الصوت' : 'كتم الصوت');
       btn.title = video.muted ? 'تشغيل الصوت' : 'كتم الصوت';
       btn.setAttribute('aria-pressed', video.muted ? 'false' : 'true');
