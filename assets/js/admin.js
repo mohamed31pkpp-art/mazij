@@ -424,7 +424,7 @@
       if (isPerfume) {
         // مخزون العطر: عدد زجاج + جرام خام + مل تعتيق، كلها قابلة للتعديل بحرية
         var wrap = el('div', 'perfume-stock');
-        [['stockBottles', 'زجاج'], ['stockRawGrams', 'خام (جرام)'], ['stockAgingMl', 'تعتيق (مل)']]
+        [['bottles30', 'زجاج 30مل'], ['bottles50', 'زجاج 50مل'], ['bottles100', 'زجاج 100مل'], ['sample30', 'سمبلة 30مل'], ['sample50', 'سمبلة 50مل'], ['tester10', 'تيستر 10مل'], ['tester5', 'تيستر 5مل'], ['stockRawGrams', 'خام (جرام)'], ['stockAgingMl', 'تعتيق (مل)']]
           .forEach(function (f) {
             var lab = el('label', null, f[1]);
             var input = el('input');
@@ -443,7 +443,8 @@
         tdQty.appendChild(wrap);
         tr.appendChild(tdQty);
         var parts = [];
-        if (p.stockBottles != null) parts.push(p.stockBottles + ' زجاجة');
+        [['bottles30','زجاج 30مل'],['bottles50','زجاج 50مل'],['bottles100','زجاج 100مل'],['sample30','سمبلة 30مل'],['sample50','سمبلة 50مل'],['tester10','تيستر 10مل'],['tester5','تيستر 5مل']]
+          .forEach(function (f) { if (p[f[0]] != null) parts.push(f[1] + ': ' + p[f[0]]); });
         if (p.stockRawGrams != null) parts.push(p.stockRawGrams + ' جرام خام');
         if (p.stockAgingMl != null) parts.push(p.stockAgingMl + ' مل تعتيق');
         tr.appendChild(el('td', null, parts.length ? parts.join(' · ') : 'غير مسجل'));
@@ -584,7 +585,23 @@
           .catch(function () { toast('الحفظ مكملش'); })
           .then(function () { save.disabled = false; });
       });
-      row.appendChild(pctLabel); row.appendChild(noteLabel); row.appendChild(save);
+      var del = el('button', 'btn ghost small danger', 'حذف العميل');
+      del.type = 'button';
+      del.addEventListener('click', function () {
+        if (!isCloudAdmin()) return;
+        if (del.dataset.armed !== '1') {
+          del.dataset.armed = '1'; del.textContent = 'اضغط تاني للتأكيد';
+          setTimeout(function () { del.dataset.armed = ''; del.textContent = 'حذف العميل'; }, 3000);
+          return;
+        }
+        del.disabled = true;
+        cloud.admin.deleteCustomer(c.uid).then(function () {
+          customers = customers.filter(function (x) { return x.uid !== c.uid; });
+          renderCustomers();
+          toast('اتحذف ' + (c.name || 'العميل') + ' من قائمة العملاء');
+        }).catch(function () { del.disabled = false; toast('الحذف مكملش'); });
+      });
+      row.appendChild(pctLabel); row.appendChild(noteLabel); row.appendChild(save); row.appendChild(del);
       card.appendChild(row);
       host.appendChild(card);
     });
