@@ -669,3 +669,41 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
+
+/* ---------- الحساب والمفضلة والكوبون ---------- */
+.account-btn.signed{color:var(--gold2);border-color:var(--gold)}
+.card .ph{position:relative}
+.fav-btn{
+  position:absolute;top:10px;inset-inline-end:10px;z-index:3;
+  width:38px;height:38px;border-radius:50%;border:1px solid var(--line);
+  background:rgba(10,9,7,.72);color:#fff;font-size:1.05rem;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  transition:transform .15s,color .15s,border-color .15s;
+}
+.fav-btn:hover{transform:scale(1.08)}
+.fav-btn.on{color:#e5484d;border-color:#e5484d}
+.coupon-row{display:flex;gap:8px;margin:16px 0 4px}
+.coupon-row input{
+  flex:1;min-width:0;background:var(--surface);border:1px solid var(--line);
+  border-radius:12px;color:var(--ink);padding:11px 14px;font:inherit;
+}
+.coupon-msg{min-height:22px;margin:4px 2px 0;color:var(--gold2);font-size:.9rem;font-weight:700}
+.account-wrap{padding:34px 0 60px}
+.account-card{
+  background:var(--surface);border:1px solid var(--line);border-radius:20px;
+  padding:24px;margin-bottom:20px;
+}
+.account-card h2{margin:0 0 16px;font-size:1.25rem}
+.order-row{border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px;background:var(--bg2)}
+.order-row .head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:800}
+.status-chip{background:rgba(201,162,75,.14);color:var(--gold2);border:1px solid var(--gold);
+  border-radius:999px;padding:2px 12px;font-size:.85rem}
+.addr-row{display:flex;justify-content:space-between;gap:10px;align-items:center;
+  border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:10px}
+.google-btn{display:inline-flex;align-items:center;gap:10px}
+.report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:20px}
+.stock-low{color:#e5484d;font-weight:900}
+.admin-order-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.admin-order-actions select{background:var(--surface);color:var(--ink);border:1px solid var(--line);
+  border-radius:10px;padding:9px 12px;font:inherit}
+.new-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#e5484d;margin-inline-start:6px}
