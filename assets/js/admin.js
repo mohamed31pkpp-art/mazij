@@ -27,6 +27,16 @@
     t.textContent = msg; t.classList.add('show');
     clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 2600);
   }
+  function armed(btn, label) {
+    if (!btn.dataset.armed) {
+      btn.dataset.armed = '1';
+      btn.textContent = label;
+      setTimeout(function () { delete btn.dataset.armed; btn.textContent = 'حذف'; }, 5000);
+      return false;
+    }
+    delete btn.dataset.armed;
+    return true;
+  }
   function sectionTitle(id) {
     var s = sections.find(function (x) { return x.id === id; });
     return s ? s.title : id;
@@ -78,7 +88,10 @@
       });
       if (b.dataset.tab === 'orders') renderOrders();
       if (b.dataset.tab === 'stock') renderStock();
-      if (b.dataset.tab === 'coupons') renderCoupons();
+      if (b.dataset.tab === 'coupons') {
+        renderCoupons();
+        if (isCloudAdmin()) cloud.admin.listCoupons().then(function (list) { coupons = list; renderCoupons(); }).catch(function () {});
+      }
       if (b.dataset.tab === 'reports') renderReports();
     });
   });
@@ -116,7 +129,7 @@
       edit.addEventListener('click', function () { openEdit(idx); });
       var del = el('button', 'chip', 'حذف'); del.type = 'button';
       del.addEventListener('click', function () {
-        if (!confirm('حذف «' + p.name + '» نهائيًا؟')) return;
+        if (!armed(del, 'اضغط تاني للحذف')) return;
         products.splice(idx, 1);
         MazijStore.saveProducts(products);
         if (isCloudAdmin()) cloud.admin.deleteProduct(p.id).catch(function () {});
@@ -413,7 +426,7 @@
       var del = el('button', 'chip', 'حذف');
       del.type = 'button';
       del.addEventListener('click', function () {
-        if (!confirm('حذف كوبون ' + c.code + '؟')) return;
+        if (!armed(del, 'اضغط تاني للحذف')) return;
         if (isCloudAdmin()) {
           cloud.admin.deleteCoupon(c.code).then(function () {
             coupons = coupons.filter(function (x) { return x.code !== c.code; });
