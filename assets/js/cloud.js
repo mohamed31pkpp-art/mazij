@@ -26,6 +26,13 @@
     }
     return v;
   }
+  function pendingOrders() {
+    try { return JSON.parse(localStorage.getItem('mazij_pending_orders_v1') || '[]'); }
+    catch (e) { return []; }
+  }
+  function pendingSave(list) {
+    try { localStorage.setItem('mazij_pending_orders_v1', JSON.stringify(list)); } catch (e) {}
+  }
   function favSave(ids) {
     try { localStorage.setItem('mazij_favorites_v1', JSON.stringify(ids)); } catch (e) {}
   }
@@ -145,6 +152,12 @@
             createdAtServer: F.serverTimestamp()
           }));
         });
+      }).then(function () {
+        if (!user) {
+          var list = pendingOrders();
+          list.push({ id: order.id, phone: (order.customer || {}).phone || '' });
+          pendingSave(list.slice(-20));
+        }
       });
     },
     // أدوات الداشبورد
@@ -193,6 +206,18 @@
         return F.setDoc(F.doc(db, 'coupons', code), c, { merge: true });
       },
       deleteCoupon: function (code) { return F.deleteDoc(F.doc(db, 'coupons', code)); },
+      listCustomers: function () {
+        return F.getDocs(F.collection(db, 'users')).then(function (snap) {
+          var list = [];
+          snap.forEach(function (d) { list.push(Object.assign({ uid: d.id }, d.data())); });
+          list.sort(function (a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
+          return list;
+        });
+      },
+      setCustomerOffer: function (uid, discountPercent, offerNote) {
+        return F.setDoc(F.doc(db, 'users', uid),
+          { discountPercent: discountPercent || 0, offerNote: offerNote || '' }, { merge: true });
+      },
       saveSettings: function (s) {
         return F.setDoc(F.doc(db, 'settings', 'store'), s, { merge: true });
       },
@@ -274,6 +299,19 @@
             addresses: [], favorites: favLocal(), createdAt: new Date().toISOString()
           };
           F.setDoc(ref, profile).catch(function () {});
+        }
+        // ربط طلبات اتعملت كضيف من نفس الجهاز بالحساب بعد تسجيل الدخول
+        var pending = pendingOrders();
+        if (pending.length) {
+          Promise.all(pending.map(function (po) {
+            return F.updateDoc(F.doc(db, 'orders', po.id),
+              { customerUid: u.uid, customerEmail: u.email || '' })
+              .then(function () { return null; })
+              .catch(function () { return po; });
+          })).then(function (left) {
+            pendingSave(left.filter(Boolean));
+            document.dispatchEvent(new CustomEvent('mazij:orders-claimed'));
+          });
         }
         emit(); resolveReady(user);
       }).catch(function () { emit(); resolveReady(user); });

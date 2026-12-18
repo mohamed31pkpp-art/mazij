@@ -707,3 +707,114 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
 .admin-order-actions select{background:var(--surface);color:var(--ink);border:1px solid var(--line);
   border-radius:10px;padding:9px 12px;font:inherit}
 .new-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#e5484d;margin-inline-start:6px}
+
+/* ---------- عملاء الداشبورد ---------- */
+.customer-offer-row{display:grid;grid-template-columns:130px 1fr auto;gap:12px;align-items:end;margin-top:14px}
+.order-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.order-status{background:rgba(201,162,75,.14);color:var(--gold2);border:1px solid var(--gold);
+  border-radius:999px;padding:2px 12px;font-size:.85rem;font-weight:800;white-space:nowrap}
+
+/* ---------- ضبط التلفون ---------- */
+@media (max-width:560px){
+  body{font-size:15px}
+  .wrap{width:calc(100% - 24px)}
+  .topbar{font-size:.74rem;padding:6px 10px;line-height:1.6}
+  .header-in{gap:6px;min-height:56px}
+  .icon-btn{width:40px;height:40px;font-size:1.12rem}
+  .brand{gap:8px;min-width:0}
+  .brand img{height:36px}
+  .brand .bname{font-size:1.08rem;white-space:nowrap}
+  .cart-btn{padding:7px 10px;min-height:40px;gap:6px}
+  .cart-count{min-width:20px;height:20px;font-size:.74rem}
+  .video-hero{height:74svh;min-height:470px}
+  .sound-btn{top:12px;inset-inline-end:12px;padding:8px 14px;font-size:.84rem;min-height:40px}
+  .video-hero-cta{bottom:16px;gap:8px;padding-inline:12px}
+  .video-hero-cta .btn{flex:1 1 0;padding:12px 8px;font-size:.92rem;white-space:nowrap}
+  .hero-points-bar .hero-points{gap:10px 16px;padding:12px 0;font-size:.84rem}
+  .hero h1{font-size:2rem}
+  .hero p.lead{font-size:1rem}
+  .hero-cta .btn{flex:1 1 100%}
+  .page-hero{padding:36px 0 30px}
+  .page-hero h1{font-size:1.8rem}
+  .page-hero p{font-size:.96rem}
+  section.block{padding:40px 0 2px}
+  .sec-head{margin-bottom:24px}
+  .sec-head h2{font-size:1.45rem}
+  .cat-grid{gap:12px}
+  .cat-card .cat-body{padding:34px 14px 14px}
+  .cat-card h3{font-size:1.08rem}
+  .cat-card small{font-size:.8rem}
+  .cat-card .go{width:36px;height:36px;font-size:1rem}
+  .toolbar .row{gap:8px}
+  .price-select{flex:0 0 118px;width:118px;padding:10px 12px;padding-inline-end:30px;font-size:.88rem}
+  .search-field input{font-size:.92rem;padding:10px 14px;padding-inline-start:38px}
+  .chip{padding:7px 14px;font-size:.87rem;min-height:38px}
+  .grid,.skeleton{gap:12px}
+  .card{border-radius:14px}
+  .card .body{padding:11px 11px 13px;gap:6px}
+  .card h3{font-size:.9rem;line-height:1.5}
+  .card .tag{top:8px;inset-inline-start:8px;font-size:.68rem;padding:2px 8px}
+  .fav-btn{top:8px;inset-inline-end:8px;width:34px;height:34px;font-size:.95rem}
+  .badge{font-size:.68rem;padding:2px 7px}
+  .price{font-size:1.02rem}
+  .size-select{min-height:42px;font-size:.86rem;padding:9px 10px;padding-inline-end:30px}
+  .case-check{font-size:.8rem}
+  .card .actions{flex-direction:column;gap:7px}
+  .card .actions .btn{width:100%;flex:none}
+  .btn.small{min-height:42px;font-size:.9rem}
+  .group-head{gap:10px;margin:38px 0 18px}
+  .group-head h2{font-size:1.18rem}
+  .group-head .count{font-size:.8rem}
+  .benefit,.contact-card{padding:22px 18px}
+  .package,.request-panel,.panel{padding:22px 16px;border-radius:18px}
+  .pkg-sizes{gap:8px}
+  .pkg-size{flex:1 1 0;padding:10px 6px;font-size:.88rem}
+  .pkg-grid{gap:7px}
+  .pkg-grid label{font-size:.85rem;padding:9px 10px;min-width:0}
+  .pkg-banner{gap:18px;padding:22px 18px}
+  .pkg-banner img{width:88px}
+  .pkg-banner h2{font-size:1.3rem}
+  .pkg-banner .btn{width:100%}
+  .offer-banner{width:calc(100% - 24px);padding:12px 14px;font-size:.92rem}
+  .menu-drawer .panel-menu{width:min(360px,94vw);padding:16px}
+  .menu-card{min-height:66px;padding:10px 14px;gap:12px;font-size:.98rem}
+  .menu-card img{width:42px;height:52px}
+  .drawer .panel-cart{padding:22px 16px 34px}
+  .cart-item{gap:11px}
+  .cart-item img{width:54px;height:68px}
+  .coupon-row input{padding:10px 12px}
+  .totals{padding:14px}
+  .radio-row label{padding:8px 13px;font-size:.92rem}
+  .modal{padding:10px}
+  .modal .box{padding:16px;border-radius:18px;max-height:94dvh}
+  .modal-info h3{font-size:1.2rem}
+  .thumbs img{width:52px;height:62px}
+  .account-wrap{padding:22px 0 44px}
+  .account-card{padding:18px 16px;border-radius:16px}
+  .addr-row{flex-wrap:wrap}
+  .order-row{padding:13px}
+  .wa-float{width:50px;height:50px;font-size:1.6rem;bottom:16px;inset-inline-start:16px}
+  .back-top{width:46px;height:46px;bottom:16px;inset-inline-end:16px}
+  .toast{bottom:78px;font-size:.92rem;padding:11px 18px}
+  footer.site{margin-top:64px;padding:44px 0 28px}
+  .footer-grid img.logo{width:118px}
+  .admin-head{gap:11px;padding:16px 0}
+  .admin-head img{height:42px}
+  .admin-head h1{font-size:1.22rem}
+  .stats{gap:11px}
+  .stat{padding:16px}
+  .stat b{font-size:1.5rem}
+  .admin-tabs{gap:7px}
+  .admin-tabs button{padding:9px 15px;font-size:.9rem;min-height:42px}
+  .order-card{padding:16px}
+  .customer-offer-row{grid-template-columns:1fr;gap:10px}
+  .customer-offer-row .btn{width:100%}
+  .section-row{flex-wrap:wrap}
+  .report-grid{grid-template-columns:1fr 1fr}
+}
+@media (max-width:380px){
+  .brand .bname{display:none}
+  .grid,.skeleton{gap:10px}
+  .card h3{font-size:.86rem}
+  .video-hero-cta .btn{font-size:.86rem}
+}
