@@ -818,3 +818,7 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
   .card h3{font-size:.86rem}
   .video-hero-cta .btn{font-size:.86rem}
 }
+.status-track{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.status-step{font-size:.78rem;font-weight:700;color:var(--faint);border:1px solid var(--line-soft);
+  border-radius:999px;padding:3px 10px}
+.status-step.done{color:#171205;background:var(--gold);border-color:var(--gold);font-weight:900}

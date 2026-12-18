@@ -107,6 +107,16 @@
         return list;
       });
     },
+    watchMyOrders: function (fn) {
+      if (!user || !db) { fn([]); return function () {}; }
+      var q = F.query(F.collection(db, 'orders'), F.where('customerUid', '==', user.uid));
+      return F.onSnapshot(q, function (snap) {
+        var list = [];
+        snap.forEach(function (d) { list.push(Object.assign({ docId: d.id }, d.data())); });
+        list.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+        fn(list);
+      }, function () { fn([]); });
+    },
     checkCoupon: function (code, subtotal) {
       if (!db) return Promise.reject(new Error('not-configured'));
       code = String(code || '').trim().toUpperCase();
