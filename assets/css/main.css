@@ -826,3 +826,8 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
 .perfume-stock label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;font-weight:800;color:var(--muted)}
 .perfume-stock input{width:104px;background:var(--bg2);border:1px solid var(--line-soft);color:var(--ink);
   border-radius:10px;padding:9px 11px;min-height:42px;font-weight:700}
+.order-title{background:none;border:0;color:var(--ink);font:inherit;font-weight:900;font-size:1.05rem;
+  cursor:pointer;padding:6px 0;text-align:start}
+.order-title:hover{color:var(--gold2)}
+.order-close{flex:none}
+.order-details{margin-top:8px}
