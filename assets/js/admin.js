@@ -5,6 +5,15 @@
   var products = MazijStore.getProducts();
   var sections = MazijStore.getSections();
   var settings = MazijStore.getSettings();
+  var orders = MazijStore.getOrders();
+  var coupons = [];
+  var cloud = window.MazijCloud;
+  var cloudOn = Boolean(cloud && cloud.configured);
+  var seenOrderIds = null;
+  function isCloudAdmin() { return cloudOn && cloud.isAdmin(); }
+  function syncProduct(p) {
+    if (isCloudAdmin()) cloud.admin.saveProduct(p).catch(function () { toast('حصلت مشكلة في الحفظ على الداتا بيز'); });
+  }
   var STATUSES = ['جديد', 'تم تأكيد الديبوزيت', 'جاري التجهيز', 'تم الشحن', 'تم التسليم', 'ملغي'];
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -26,7 +35,6 @@
     return MazijImg((p.images && p.images[0]) || 'assets/img/bottle-100ml.webp');
   }
   function renderStats() {
-    var orders = MazijStore.getOrders();
     document.getElementById('statProducts').textContent = products.length;
     document.getElementById('statOrders').textContent = orders.length;
     document.getElementById('statNew').textContent =
@@ -34,13 +42,30 @@
   }
 
   var notice = document.getElementById('firebaseNotice');
-  if (MazijStore.firebaseConfigured()) {
-    notice.textContent = 'إعدادات Firebase موجودة في config.js. تأكد من تفعيل Firestore وقواعد الأمان ودخول Google بحساب ' +
-      window.MAZIJ_CONFIG.adminEmail + '.';
-  } else {
-    notice.textContent = 'اللوحة تعمل الآن بوضع محلي على هذا الجهاز فقط (localStorage)، والتعديلات لا تظهر لباقي الزوار بعد. لربطها فعليًا: أنشئ مشروع Firebase بحساب ' +
-      window.MAZIJ_CONFIG.adminEmail + ' وفعّل Firestore ودخول Google، ثم الصق الإعدادات في assets/js/config.js.';
+  var gate = document.getElementById('adminGate');
+  var main = document.getElementById('adminMain');
+  function syncGate() {
+    if (!cloudOn) {
+      notice.textContent = 'اللوحة تعمل الآن بوضع محلي على هذا الجهاز فقط حتى يتم ربط Firebase.';
+      gate.hidden = true; main.hidden = false; return;
+    }
+    if (cloud.isAdmin()) {
+      notice.textContent = 'مربوطة بالداتا بيز — التعديلات والطلبات بتتزامن على طول.';
+      gate.hidden = true; main.hidden = false;
+      document.getElementById('seedBtn').hidden = false;
+    } else {
+      notice.textContent = cloud.user()
+        ? 'الحساب ده مش حساب الإدارة. ادخل بحساب صاحب المتجر.'
+        : 'سجل دخولك بحساب الإدارة عشان تدير المتجر.';
+      gate.hidden = false; main.hidden = true;
+    }
   }
+  document.getElementById('adminSignIn').addEventListener('click', function () {
+    cloud.ready.then(function () { return cloud.signIn(); }).then(syncGate)
+      .catch(function () { toast('تسجيل الدخول مكملش'); });
+  });
+  if (cloud) cloud.onAuth(syncGate);
+  syncGate();
 
   document.querySelectorAll('.admin-tabs button').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -48,10 +73,13 @@
         x.setAttribute('aria-pressed', 'false');
       });
       b.setAttribute('aria-pressed', 'true');
-      ['products', 'orders', 'sections', 'settings'].forEach(function (t) {
+      ['products', 'orders', 'sections', 'stock', 'coupons', 'reports', 'settings'].forEach(function (t) {
         document.getElementById('tab-' + t).hidden = t !== b.dataset.tab;
       });
       if (b.dataset.tab === 'orders') renderOrders();
+      if (b.dataset.tab === 'stock') renderStock();
+      if (b.dataset.tab === 'coupons') renderCoupons();
+      if (b.dataset.tab === 'reports') renderReports();
     });
   });
 
@@ -79,7 +107,7 @@
       toggle.setAttribute('aria-label', 'تغيير حالة توفر ' + p.name);
       toggle.addEventListener('click', function () {
         p.available = !p.available;
-        MazijStore.saveProducts(products); renderProducts();
+        MazijStore.saveProducts(products); syncProduct(p); renderProducts();
         toast(p.name + ': ' + (p.available ? 'متوفر' : 'نفد'));
       });
       tdState.appendChild(toggle); tr.appendChild(tdState);
@@ -90,7 +118,9 @@
       del.addEventListener('click', function () {
         if (!confirm('حذف «' + p.name + '» نهائيًا؟')) return;
         products.splice(idx, 1);
-        MazijStore.saveProducts(products); renderProducts(); renderStats();
+        MazijStore.saveProducts(products);
+        if (isCloudAdmin()) cloud.admin.deleteProduct(p.id).catch(function () {});
+        renderProducts(); renderStats();
         toast('تم حذف ' + p.name);
       });
       tdAct.appendChild(edit);
@@ -146,6 +176,7 @@
     form.elements.p50.value = isPerfume ? p.prices['50'] : '';
     form.elements.p30.value = isPerfume ? p.prices['30'] : '';
     form.elements.details.value = p && p.details ? p.details : '';
+    form.elements.stock.value = p && p.stock != null ? p.stock : '';
     form.elements.available.checked = p ? p.available : true;
     var prev = document.getElementById('editPreview');
     if (p) { prev.src = productImage(p); prev.hidden = false; } else prev.hidden = true;
@@ -185,9 +216,10 @@
     p.name = form.elements.name.value.trim();
     p.type = form.elements.type.value;
     p.section = form.elements.section.value;
-    p.sub = form.elements.sub.value || undefined;
+    p.sub = form.elements.sub.value || null;
     p.details = form.elements.details.value.trim();
-    p.available = form.elements.available.checked;
+    p.stock = form.elements.stock.value === '' ? null : Math.max(0, +form.elements.stock.value);
+    p.available = form.elements.available.checked && (p.stock == null || p.stock > 0);
     if (p.type === 'perfume') {
       p.prices = { '100': +form.elements.p100.value, '50': +form.elements.p50.value,
         '30': +form.elements.p30.value };
@@ -197,24 +229,23 @@
       delete p.prices;
     }
     if (editImageData) p.images = [editImageData];
-    if (editIdx < 0) products.unshift(p);
-    if (!MazijStore.saveProducts(products)) {
-      toast('مساحة التخزين المحلية ممتلئة، قلّل حجم الصورة');
-      return;
-    }
+    if (editIdx < 0) { p.sort = -1; products.unshift(p); }
+    MazijStore.saveProducts(products);
+    syncProduct(p);
     closeEdit(); renderProducts(); renderStats();
     toast('تم حفظ ' + p.name);
   });
 
   // ---------- الطلبات ----------
   function renderOrders() {
-    var orders = MazijStore.getOrders();
     var host = document.getElementById('ordersList');
     host.textContent = '';
     document.getElementById('ordersEmpty').hidden = orders.length > 0;
-    orders.forEach(function (o, idx) {
+    orders.forEach(function (o) {
       var card = el('article', 'order-card');
-      card.appendChild(el('h3', null, 'طلب ' + o.id + ' — ' + o.customer.name));
+      var title = el('h3', null, 'طلب ' + o.id + ' — ' + o.customer.name);
+      if (o.status === 'جديد') title.appendChild(el('span', 'new-dot'));
+      card.appendChild(title);
       card.appendChild(el('p', null, new Date(o.createdAt).toLocaleString('ar-EG') +
         ' · التلفون: ' + o.customer.phone + ' · المحافظة: ' + o.customer.governorate +
         ' · العنوان: ' + o.customer.address));
@@ -226,6 +257,7 @@
       });
       card.appendChild(ul);
       card.appendChild(el('p', null, 'مبلغ الطلب: ' + money(o.totals.subtotal) +
+        (o.totals.discount ? ' · خصم كوبون ' + (o.coupon ? o.coupon.code : '') + ': −' + money(o.totals.discount) : '') +
         ' · الشحن: ' + (o.totals.freeShipping ? 'مجاني' : money(o.totals.shipping)) +
         ' · الديبوزيت: ' + money(o.totals.deposit) + ' (' + o.depositMethod + ')' +
         ' · الباقي: ' + money(o.totals.remaining) + ' · الدفع: ' + o.payMethod));
@@ -237,12 +269,26 @@
       });
       sel.value = o.status;
       sel.addEventListener('change', function () {
-        orders[idx].status = sel.value;
-        MazijStore.saveOrders(orders); renderStats();
-        toast('طلب ' + o.id + ': ' + sel.value);
+        var next = sel.value;
+        if (isCloudAdmin()) {
+          cloud.admin.setOrderStatus(o, next).then(function () {
+            o.status = next; renderStats(); renderOrders();
+            toast('طلب ' + o.id + ': ' + next);
+          }).catch(function () { toast('تغيير الحالة مكملش'); sel.value = o.status; });
+        } else {
+          o.status = next;
+          MazijStore.saveOrders(orders); renderStats(); renderOrders();
+          toast('طلب ' + o.id + ': ' + next);
+        }
       });
       lbl.appendChild(sel);
-      card.appendChild(lbl);
+      var actions = el('div', 'admin-order-actions');
+      actions.appendChild(lbl);
+      var wa = el('a', 'btn small ghost', 'واتساب العميل');
+      wa.href = 'https://wa.me/20' + String(o.customer.phone).replace(/^0/, '');
+      wa.target = '_blank'; wa.rel = 'noopener';
+      actions.appendChild(wa);
+      card.appendChild(actions);
       if (o.proof) {
         card.appendChild(el('p', null, 'إثبات تحويل الديبوزيت:'));
         var img = el('img', 'proof');
@@ -265,7 +311,7 @@
       input.setAttribute('aria-label', 'اسم السكشن ' + s.title);
       input.addEventListener('change', function () {
         s.title = input.value.trim() || s.title;
-        MazijStore.saveSections(sections);
+        MazijStore.saveSections(sections); if (isCloudAdmin()) cloud.admin.saveSettings({ sections: sections }).catch(function () {});
         toast('تم حفظ اسم السكشن');
       });
       row.appendChild(input);
@@ -274,11 +320,11 @@
       down.disabled = idx === sections.length - 1;
       up.addEventListener('click', function () {
         sections.splice(idx - 1, 0, sections.splice(idx, 1)[0]);
-        MazijStore.saveSections(sections); renderSections();
+        MazijStore.saveSections(sections); if (isCloudAdmin()) cloud.admin.saveSettings({ sections: sections }).catch(function () {}); renderSections();
       });
       down.addEventListener('click', function () {
         sections.splice(idx + 1, 0, sections.splice(idx, 1)[0]);
-        MazijStore.saveSections(sections); renderSections();
+        MazijStore.saveSections(sections); if (isCloudAdmin()) cloud.admin.saveSettings({ sections: sections }).catch(function () {}); renderSections();
       });
       row.appendChild(up);
       row.appendChild(down);
@@ -288,21 +334,207 @@
 
   // ---------- الإعدادات ----------
   var sForm = document.getElementById('settingsForm');
-  ['shipping', 'freeAbove', 'depositNormal', 'depositPercent', 'offerText', 'policyText']
+  ['shippingMitSalsil', 'shippingDakahlia', 'shippingOutside', 'freeAbove', 'depositPercent', 'offerText', 'policyText']
     .forEach(function (k) { sForm.elements[k].value = settings[k]; });
   sForm.addEventListener('submit', function (e) {
     e.preventDefault();
     settings = {
-      shipping: +sForm.elements.shipping.value,
+      shippingMitSalsil: +sForm.elements.shippingMitSalsil.value,
+      shippingDakahlia: +sForm.elements.shippingDakahlia.value,
+      shippingOutside: +sForm.elements.shippingOutside.value,
       freeAbove: +sForm.elements.freeAbove.value,
-      depositNormal: +sForm.elements.depositNormal.value,
       depositPercent: +sForm.elements.depositPercent.value,
       offerText: sForm.elements.offerText.value.trim(),
       policyText: sForm.elements.policyText.value.trim()
     };
     MazijStore.saveSettings(settings);
+    if (isCloudAdmin()) cloud.admin.saveSettings(settings).catch(function () {});
     toast('تم حفظ الإعدادات');
   });
+
+
+  // ---------- المخزون ----------
+  function renderStock() {
+    var q = document.getElementById('stockSearch').value.trim();
+    var body = document.getElementById('stockBody');
+    body.textContent = '';
+    products.forEach(function (p) {
+      if (q && p.name.indexOf(q) === -1) return;
+      var tr = el('tr');
+      tr.appendChild(el('td', null, p.name));
+      tr.appendChild(el('td', null, sectionTitle(p.section)));
+      var tdQty = el('td');
+      var input = el('input');
+      input.type = 'number'; input.min = '0';
+      input.value = p.stock != null ? p.stock : '';
+      input.placeholder = 'غير محدود';
+      input.setAttribute('aria-label', 'مخزون ' + p.name);
+      input.style.width = '130px';
+      input.addEventListener('change', function () {
+        p.stock = input.value === '' ? null : Math.max(0, +input.value);
+        p.available = p.stock == null || p.stock > 0;
+        MazijStore.saveProducts(products); syncProduct(p); renderStock();
+        toast('مخزون ' + p.name + ': ' + (p.stock == null ? 'غير محدود' : p.stock));
+      });
+      tdQty.appendChild(input); tr.appendChild(tdQty);
+      var state = p.stock == null ? 'غير محدود'
+        : p.stock === 0 ? 'نفد' : p.stock <= 3 ? 'قرب يخلص' : 'متوفر';
+      tr.appendChild(el('td', p.stock != null && p.stock <= 3 ? 'stock-low' : null, state));
+      body.appendChild(tr);
+    });
+  }
+  document.getElementById('stockSearch').addEventListener('input', renderStock);
+
+  // ---------- الكوبونات ----------
+  function renderCoupons() {
+    var host = document.getElementById('couponsList');
+    host.textContent = '';
+    if (!coupons.length) {
+      host.appendChild(el('p', null, cloudOn
+        ? 'لسه معندكش كوبونات. اعمل أول كوبون من الفورم اللي فوق.'
+        : 'الكوبونات هتشتغل بعد ربط الداتا بيز.'));
+      return;
+    }
+    coupons.forEach(function (c) {
+      var row = el('div', 'addr-row');
+      row.appendChild(el('span', null, c.code + ' — خصم ' +
+        (c.type === 'percent' ? c.value + '%' : money(c.value)) +
+        (c.minOrder ? ' فوق ' + money(c.minOrder) : '') +
+        ' · استُخدم ' + (c.usedCount || 0) + (c.usageLimit ? ' من ' + c.usageLimit : '') +
+        (c.expiresAt ? ' · ينتهي ' + c.expiresAt : '') +
+        (c.active ? '' : ' · موقوف')));
+      var toggle = el('button', 'chip', c.active ? 'إيقاف' : 'تفعيل');
+      toggle.type = 'button';
+      toggle.addEventListener('click', function () {
+        c.active = !c.active;
+        if (isCloudAdmin()) cloud.admin.saveCoupon(Object.assign({}, c)).then(renderCoupons);
+      });
+      row.appendChild(toggle);
+      var del = el('button', 'chip', 'حذف');
+      del.type = 'button';
+      del.addEventListener('click', function () {
+        if (!confirm('حذف كوبون ' + c.code + '؟')) return;
+        if (isCloudAdmin()) {
+          cloud.admin.deleteCoupon(c.code).then(function () {
+            coupons = coupons.filter(function (x) { return x.code !== c.code; });
+            renderCoupons();
+          });
+        }
+      });
+      row.appendChild(del);
+      host.appendChild(row);
+    });
+  }
+  document.getElementById('couponForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!isCloudAdmin()) { toast('الكوبونات محتاجة ربط الداتا بيز ودخول الإدارة'); return; }
+    var fd = new FormData(e.target);
+    var coupon = {
+      code: String(fd.get('code')).trim().toUpperCase(),
+      type: fd.get('type'), value: +fd.get('value'),
+      minOrder: +fd.get('minOrder') || 0,
+      expiresAt: fd.get('expiresAt') || null,
+      usageLimit: fd.get('usageLimit') ? +fd.get('usageLimit') : null,
+      usedCount: 0, active: true
+    };
+    cloud.admin.saveCoupon(Object.assign({}, coupon)).then(function () {
+      coupons = coupons.filter(function (x) { return x.code !== coupon.code; });
+      coupons.unshift(coupon);
+      e.target.reset(); renderCoupons();
+      toast('اتعمل كوبون ' + coupon.code);
+    }).catch(function () { toast('إنشاء الكوبون مكملش'); });
+  });
+
+  // ---------- التقارير ----------
+  function orderRevenue(o) {
+    var t = o.totals || {};
+    return (t.net != null ? t.net : (t.subtotal || 0) - (t.discount || 0)) + (t.shipping || 0);
+  }
+  function renderReports() {
+    var valid = orders.filter(function (o) { return o.status !== 'ملغي'; });
+    var now = new Date();
+    var today = valid.filter(function (o) {
+      return new Date(o.createdAt).toDateString() === now.toDateString();
+    });
+    var month = valid.filter(function (o) {
+      var d = new Date(o.createdAt);
+      return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    });
+    function sum(list) { return list.reduce(function (s, o) { return s + orderRevenue(o); }, 0); }
+    var grid = document.getElementById('reportGrid');
+    grid.textContent = '';
+    [['مبيعات النهارده', money(sum(today)) + ' · ' + today.length + ' طلب'],
+     ['مبيعات الشهر', money(sum(month)) + ' · ' + month.length + ' طلب'],
+     ['إجمالي المبيعات', money(sum(valid)) + ' · ' + valid.length + ' طلب'],
+     ['طلبات جديدة مستنية', String(orders.filter(function (o) { return o.status === 'جديد'; }).length)]
+    ].forEach(function (r) {
+      var d = el('div', 'stat');
+      d.appendChild(el('b', null, r[1]));
+      d.appendChild(el('span', null, r[0]));
+      grid.appendChild(d);
+    });
+    var counts = {};
+    valid.forEach(function (o) {
+      (o.items || []).forEach(function (c) { counts[c.name] = (counts[c.name] || 0) + c.qty; });
+    });
+    var top = Object.keys(counts).map(function (name) {
+      return { name: name, qty: counts[name] };
+    }).sort(function (a, b) { return b.qty - a.qty; }).slice(0, 10);
+    var topHost = document.getElementById('topProducts');
+    topHost.textContent = '';
+    if (!top.length) topHost.appendChild(el('p', null, 'لسه مفيش مبيعات.'));
+    top.forEach(function (r, i) {
+      topHost.appendChild(el('p', null, (i + 1) + '. ' + r.name + ' — اتباع ' + r.qty));
+    });
+    var low = products.filter(function (p) { return p.stock != null && p.stock <= 3; });
+    var lowHost = document.getElementById('lowStock');
+    lowHost.textContent = '';
+    if (!low.length) lowHost.appendChild(el('p', null, 'مفيش منتجات قربت تخلص.'));
+    low.forEach(function (p) {
+      lowHost.appendChild(el('p', 'stock-low', p.name + ' — باقي ' + p.stock));
+    });
+  }
+
+  // ---------- رفع المنتجات للداتا بيز + مزامنة حية ----------
+  document.getElementById('seedBtn').addEventListener('click', function () {
+    if (!isCloudAdmin()) return;
+    if (!confirm('رفع كل المنتجات والسكاشن والإعدادات الحالية للداتا بيز؟')) return;
+    var btn = this; btn.disabled = true; btn.textContent = 'بنرفع…';
+    var list = products.map(function (p, i) { return Object.assign({ sort: i }, p); });
+    cloud.admin.seedProducts(list, sections, settings).then(function () {
+      btn.disabled = false; btn.textContent = 'رفع المنتجات الحالية للداتا بيز';
+      toast('اترفعت المنتجات للداتا بيز بنجاح');
+    }).catch(function () {
+      btn.disabled = false; btn.textContent = 'رفع المنتجات الحالية للداتا بيز';
+      toast('الرفع مكملش، حاول تاني');
+    });
+  });
+  if (cloudOn) {
+    cloud.ready.then(function () {
+      if (!cloud.isAdmin()) return;
+      cloud.admin.watchOrders(function (list) {
+        var ids = list.map(function (o) { return o.id; });
+        if (seenOrderIds) {
+          list.filter(function (o) {
+            return seenOrderIds.indexOf(o.id) === -1 && o.status === 'جديد';
+          }).forEach(function (o) { toast('طلب جديد ' + o.id + ' من ' + o.customer.name); });
+        }
+        seenOrderIds = ids;
+        orders = list;
+        renderStats();
+        if (!document.getElementById('tab-orders').hidden) renderOrders();
+        if (!document.getElementById('tab-reports').hidden) renderReports();
+      });
+      cloud.admin.listCoupons().then(function (list) {
+        coupons = list; renderCoupons();
+      }).catch(function () {});
+      cloud.productsReady.then(function () {
+        products = MazijStore.getProducts();
+        sections = MazijStore.getSections();
+        renderProducts(); renderSections(); renderStats();
+      });
+    });
+  }
 
   renderProducts();
   renderSections();

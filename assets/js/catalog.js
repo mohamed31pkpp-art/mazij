@@ -2,6 +2,16 @@
 // البيانات من MazijStore فقط، وكل عنصر يُبنى بـcreateElement وtextContent.
 (function () {
   'use strict';
+  // انتظر مزامنة المنتجات من الداتا بيز قبل أول عرض (بحد أقصى داخل cloud.js)
+  if (window.MazijCloud && MazijCloud.configured && !window.__mazijCatalogWaited) {
+    window.__mazijCatalogWaited = true;
+    MazijCloud.productsReady.then(function () {
+      var script = document.createElement('script');
+      script.src = 'assets/js/catalog.js?v=20261218d';
+      document.body.appendChild(script);
+    });
+    return;
+  }
   var UI = window.MazijUI;
   var el = UI.el, money = UI.money;
   var products, sections;
@@ -46,11 +56,34 @@
     return s ? s.title : id;
   }
 
+  function favButton(p) {
+    var b = el('button', 'fav-btn');
+    b.type = 'button';
+    function sync() {
+      var on = window.MazijCloud && MazijCloud.isFavorite(p.id);
+      b.classList.toggle('on', Boolean(on));
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.setAttribute('aria-label', (on ? 'إزالة ' : 'إضافة ') + p.name + (on ? ' من المفضلة' : ' للمفضلة'));
+      b.textContent = '';
+      b.appendChild(UI.icon(on ? 'ri-heart-fill' : 'ri-heart-line'));
+    }
+    b.addEventListener('click', function () {
+      if (!window.MazijCloud) return;
+      var added = MazijCloud.toggleFavorite(p.id);
+      UI.toast(added ? 'اتضاف للمفضلة: ' + p.name : 'اتشال من المفضلة: ' + p.name);
+      sync();
+    });
+    document.addEventListener('mazij:favorites', sync);
+    sync();
+    return b;
+  }
+
   // ---------- كروت ----------
   function perfumeCard(p, tag) {
     var card = el('article', 'card' + (p.available ? '' : ' out'));
     var ph = el('div', 'ph');
     if (tag) ph.appendChild(el('span', 'tag', tag));
+    ph.appendChild(favButton(p));
     var img = el('img'); img.src = MazijImg(BOTTLES['100']); img.alt = p.name; img.loading = 'lazy';
     ph.appendChild(img); card.appendChild(ph);
     var body = el('div', 'body');
@@ -77,7 +110,7 @@
     select.addEventListener('change', refresh);
     add.addEventListener('click', function () {
       var v = current();
-      UI.addToCart({ id: p.id + '-' + v.key, name: p.name, variant: v.label,
+      UI.addToCart({ id: p.id + '-' + v.key, productId: p.id, name: p.name, variant: v.label,
         price: variantPrice(p, v), image: variantImage(v) });
     });
     actions.appendChild(add);
@@ -91,6 +124,7 @@
     var card = el('article', 'card' + (p.available ? '' : ' out'));
     var ph = el('div', 'ph');
     if (tag) ph.appendChild(el('span', 'tag', tag));
+    ph.appendChild(favButton(p));
     var img = el('img');
     img.src = MazijImg((p.images && p.images[0]) || BOTTLES['100']);
     img.alt = p.name; img.loading = 'lazy';
@@ -128,7 +162,7 @@
       if (p.options && p.options.length) { UI.openProductModal(p); return; }
       var extra = caseCb && caseCb.checked ? 50 : 0;
       UI.addToCart({
-        id: p.id + (extra ? '-case' : ''), name: p.name,
+        id: p.id + (extra ? '-case' : ''), productId: p.id, name: p.name,
         variant: extra ? 'مع علبة ومنديل' : '', price: p.price + extra,
         image: (p.images && p.images[0]) || BOTTLES['100']
       });
