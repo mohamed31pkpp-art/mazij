@@ -844,3 +844,8 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
 .variant-dot img{width:100%;height:100%;object-fit:cover;display:block}
 .variant-dot:hover,.variant-dot:focus-visible{transform:scale(1.15);border-color:var(--gold)}
 .variant-dot.active{border-color:var(--gold);box-shadow:0 0 0 2px rgba(201,162,75,.45),0 3px 10px rgba(0,0,0,.5)}
+
+.view-toggle{display:flex;gap:8px;justify-content:center;margin-top:12px}
+.view-toggle .chip[aria-pressed="true"]{background:linear-gradient(135deg,#e8c877,#c9a24b);color:#141005;border-color:transparent;font-weight:900}
+.badge.onhand-hint{cursor:pointer;font:inherit}
+.badge.onhand-hint:hover{border-color:var(--gold);color:var(--gold2)}
