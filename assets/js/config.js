@@ -11,5 +11,6 @@ window.MAZIJ_CONFIG = {
     messagingSenderId: '649589473734',
     appId: '1:649589473734:web:5082ef0b727945288bf2c7'
   },
+  // الأدمن الرئيسي: ثابت ومايتشالش، وهو بس اللي يدير قائمة الأدمنز (settings/admins)
   adminEmail: 'mohamed31pkpp@gmail.com'
 };
