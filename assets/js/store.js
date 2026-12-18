@@ -1,7 +1,7 @@
 // طبقة البيانات — منفصلة عن DOM. تعمل محليًا، وجاهزة للربط بـFirebase من config.js
 (function () {
   var K = { products: 'mazij_products_v1', sections: 'mazij_sections_v1', settings: 'mazij_settings_v1', orders: 'mazij_orders_v1', cart: 'mazij_cart_v1' };
-  var DEFAULT_SETTINGS = { shipping: 120, freeAbove: 3000, depositNormal: 120, depositPercent: 20, offerText: '',
+  var DEFAULT_SETTINGS = { shipping: 120, shippingMitSalsil: 10, shippingDakahlia: 60, shippingOutside: 120, freeAbove: 3000, depositNormal: 120, depositPercent: 20, offerText: '',
     policyText: 'الاستبدال والاسترجاع خلال 24 ساعة من استلام الأوردر بالتواصل معنا، ولو عدّت المدة ولم يتواصل العميل فلا استرجاع ولا استبدال.' };
   function read(key, fallback) {
     try { var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
@@ -32,13 +32,22 @@
     addOrder: function (order) { var o = this.getOrders(); o.unshift(order); return write(K.orders, o); },
     getCart: function () { return read(K.cart, []); },
     saveCart: function (c) { return write(K.cart, c); },
-    calcTotals: function (subtotal) {
+    shippingFor: function (zone) {
       var s = this.getSettings();
-      if (subtotal > s.freeAbove) {
-        var dep = Math.round(subtotal * s.depositPercent / 100);
-        return { subtotal: subtotal, shipping: 0, deposit: dep, remaining: subtotal - dep, freeShipping: true };
+      if (zone === 'mit-salsil') return s.shippingMitSalsil != null ? s.shippingMitSalsil : 10;
+      if (zone === 'dakahlia') return s.shippingDakahlia != null ? s.shippingDakahlia : 60;
+      return s.shippingOutside != null ? s.shippingOutside : (s.shipping || 120);
+    },
+    calcTotals: function (subtotal, discount, zone) {
+      var s = this.getSettings();
+      discount = Math.min(discount || 0, subtotal);
+      var net = subtotal - discount;
+      if (net > s.freeAbove) {
+        var dep = Math.round(net * s.depositPercent / 100);
+        return { subtotal: subtotal, discount: discount, net: net, shipping: 0, deposit: dep, remaining: net - dep, freeShipping: true };
       }
-      return { subtotal: subtotal, shipping: s.shipping, deposit: s.depositNormal, remaining: subtotal, freeShipping: false };
+      var ship = this.shippingFor(zone);
+      return { subtotal: subtotal, discount: discount, net: net, shipping: ship, deposit: ship, remaining: net, freeShipping: false };
     }
   };
 })();
