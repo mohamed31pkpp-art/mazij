@@ -97,6 +97,15 @@
   }
 
   function renderProfile(parent, user, profile) {
+    if (profile.discountPercent || profile.offerNote) {
+      var offer = card('عرضك الخاص');
+      if (profile.discountPercent) {
+        offer.appendChild(el('p', null,
+          'ليك خصم خاص ' + profile.discountPercent + '% بيتحسب لوحده على كل طلب وانت مسجل دخولك.'));
+      }
+      if (profile.offerNote) offer.appendChild(el('p', null, profile.offerNote));
+      parent.appendChild(offer);
+    }
     var c = card('بياناتي');
     c.appendChild(el('p', null, (profile.name || user.displayName || '') + ' — ' + (user.email || '')));
     var form = el('form', 'form-grid');
@@ -170,4 +179,5 @@
 
   MazijCloud.ready.then(render);
   MazijCloud.onAuth(function () { if (MazijCloud.user() || host.dataset.done) render(); host.dataset.done = '1'; });
+  document.addEventListener('mazij:orders-claimed', function () { if (MazijCloud.user()) render(); });
 })();
