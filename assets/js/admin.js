@@ -83,7 +83,7 @@
         x.setAttribute('aria-pressed', 'false');
       });
       b.setAttribute('aria-pressed', 'true');
-      ['products', 'orders', 'sections', 'stock', 'coupons', 'reports', 'settings'].forEach(function (t) {
+      ['products', 'orders', 'sections', 'stock', 'coupons', 'customers', 'reports', 'settings'].forEach(function (t) {
         document.getElementById('tab-' + t).hidden = t !== b.dataset.tab;
       });
       if (b.dataset.tab === 'orders') renderOrders();
@@ -92,6 +92,7 @@
         renderCoupons();
         if (isCloudAdmin()) cloud.admin.listCoupons().then(function (list) { coupons = list; renderCoupons(); }).catch(function () {});
       }
+      if (b.dataset.tab === 'customers') loadCustomers();
       if (b.dataset.tab === 'reports') renderReports();
     });
   });
@@ -457,6 +458,67 @@
       toast('اتعمل كوبون ' + coupon.code);
     }).catch(function () { toast('إنشاء الكوبون مكملش'); });
   });
+
+  // ---------- العملاء ----------
+  var customers = [];
+  function loadCustomers() {
+    if (!isCloudAdmin()) { renderCustomers(); return; }
+    cloud.admin.listCustomers().then(function (list) {
+      customers = list; renderCustomers();
+    }).catch(function () { toast('تحميل العملاء مكملش'); });
+  }
+  function renderCustomers() {
+    var host = document.getElementById('customersList');
+    var q = (document.getElementById('customerSearch').value || '').trim();
+    host.textContent = '';
+    var list = customers.filter(function (c) {
+      return !q || ((c.name || '') + ' ' + (c.phone || '') + ' ' + (c.email || '')).indexOf(q) !== -1;
+    });
+    document.getElementById('customersEmpty').hidden = list.length > 0;
+    list.forEach(function (c) {
+      var mine = orders.filter(function (o) { return o.customerUid === c.uid; });
+      var spent = mine.filter(function (o) { return o.status !== 'ملغي'; })
+        .reduce(function (sum, o) { return sum + orderRevenue(o); }, 0);
+      var card = el('div', 'order-card');
+      var head = el('div', 'order-head');
+      head.appendChild(el('b', null, c.name || 'عميل بدون اسم'));
+      head.appendChild(el('span', 'order-status', mine.length + ' طلب · ' + money(spent)));
+      card.appendChild(head);
+      card.appendChild(el('p', null,
+        (c.email || '') + (c.phone ? ' · ' + c.phone : '') +
+        (c.createdAt ? ' · مسجل من ' + String(c.createdAt).slice(0, 10) : '')));
+      var row = el('div', 'customer-offer-row');
+      var pctLabel = el('label', 'field', 'خصم خاص %');
+      var pct = document.createElement('input');
+      pct.type = 'number'; pct.min = '0'; pct.max = '90';
+      pct.value = c.discountPercent || 0;
+      pct.setAttribute('aria-label', 'نسبة الخصم الخاص');
+      pctLabel.appendChild(pct);
+      var noteLabel = el('label', 'field', 'عرض خاص (يظهر للعميل في حسابه)');
+      var note = document.createElement('input');
+      note.type = 'text'; note.value = c.offerNote || '';
+      note.placeholder = 'مثال: توصيل مجاني لطلبك الجاي';
+      note.setAttribute('aria-label', 'نص العرض الخاص');
+      noteLabel.appendChild(note);
+      var save = el('button', 'btn small', 'حفظ');
+      save.type = 'button';
+      save.addEventListener('click', function () {
+        if (!isCloudAdmin()) return;
+        save.disabled = true;
+        cloud.admin.setCustomerOffer(c.uid, Math.min(90, Math.max(0, +pct.value || 0)), note.value.trim())
+          .then(function () {
+            c.discountPercent = +pct.value || 0; c.offerNote = note.value.trim();
+            toast('اتحفظ العرض الخاص لـ' + (c.name || 'العميل'));
+          })
+          .catch(function () { toast('الحفظ مكملش'); })
+          .then(function () { save.disabled = false; });
+      });
+      row.appendChild(pctLabel); row.appendChild(noteLabel); row.appendChild(save);
+      card.appendChild(row);
+      host.appendChild(card);
+    });
+  }
+  document.getElementById('customerSearch').addEventListener('input', renderCustomers);
 
   // ---------- التقارير ----------
   function orderRevenue(o) {

@@ -259,6 +259,11 @@
     overlays.ownerDocument.getElementById('cartCount').textContent =
       cart.reduce(function (s, c) { return s + c.qty; }, 0);
   }
+  function customerDiscount(sub) {
+    var prof = (window.MazijCloud && MazijCloud.profile()) || {};
+    var pct = Number(prof.discountPercent) || 0;
+    return pct > 0 ? Math.round(sub * pct / 100) : 0;
+  }
   function subtotal() { return cart.reduce(function (s, c) { return s + c.price * c.qty; }, 0); }
   function addToCart(item) {
     var found = cart.find(function (c) { return c.id === item.id; });
@@ -318,11 +323,14 @@
     });
     if (cart.length) {
       var zoneEl = overlays.querySelector('#zoneSelect');
-      var t = MazijStore.calcTotals(subtotal(), appliedCoupon ? appliedCoupon.discount : 0, zoneEl ? zoneEl.value : 'outside');
+      var custDisc = customerDiscount(subtotal());
+      var couponDisc = appliedCoupon ? appliedCoupon.discount : 0;
+      var t = MazijStore.calcTotals(subtotal(), Math.max(couponDisc, custDisc), zoneEl ? zoneEl.value : 'outside');
       var totals = overlays.querySelector('#totals');
       totals.textContent = '';
       [['مبلغ الطلب', money(t.subtotal), false],
-       ...(t.discount ? [['خصم الكوبون ' + appliedCoupon.code, '−' + money(t.discount), false]] : []),
+       ...(appliedCoupon && couponDisc >= custDisc ? [['خصم الكوبون ' + appliedCoupon.code, '−' + money(couponDisc), false]] : []),
+       ...(custDisc > couponDisc ? [['خصمك الخاص', '−' + money(custDisc), false]] : []),
        ['الشحن', t.freeShipping ? 'مجاني' : money(t.shipping), false],
        ['الديبوزيت المطلوب الآن', money(t.deposit), false],
        ['الباقي عند الاستلام', money(t.remaining), true]].forEach(function (r) {
@@ -406,7 +414,9 @@
       toast('اكتب رقم تلفون مصري صحيح من 11 رقم يبدأ بـ01');
       return;
     }
-    var t = MazijStore.calcTotals(subtotal(), appliedCoupon ? appliedCoupon.discount : 0, fd.get('zone'));
+    var custDisc = customerDiscount(subtotal());
+    var couponDisc = appliedCoupon ? appliedCoupon.discount : 0;
+    var t = MazijStore.calcTotals(subtotal(), Math.max(couponDisc, custDisc), fd.get('zone'));
     var orderId = 'MZ-' + Date.now().toString(36).toUpperCase().slice(-6);
     var order = {
       id: orderId, createdAt: new Date().toISOString(), status: 'جديد',
@@ -414,6 +424,7 @@
         address: fd.get('address'), notes: fd.get('notes') || '' },
       items: JSON.parse(JSON.stringify(cart)), totals: t,
       coupon: appliedCoupon ? { code: appliedCoupon.code, discount: appliedCoupon.discount } : null,
+      customerDiscount: custDisc > couponDisc ? custDisc : 0,
       payMethod: fd.get('pay'), depositMethod: fd.get('depositPay'),
       proof: proofData || ''
     };
@@ -421,7 +432,9 @@
     btn.disabled = true; btn.textContent = 'بنبعت طلبك…';
     function done() {
       overlays.querySelector('#orderDoneText').textContent =
-        'تم تسجيل طلبك برقم ' + orderId + ' بنجاح.';
+        'تم تسجيل طلبك برقم ' + orderId + ' بنجاح.' +
+        ((window.MazijCloud && MazijCloud.user()) ? '' :
+          ' سجل دخولك بحساب جوجل من أيقونة الحساب وهيظهر طلبك في حسابك على طول.');
       cart = []; proofData = ''; appliedCoupon = null; orderJustPlaced = true;
       MazijStore.saveCart(cart);
       renderCartCount(); renderCart();
