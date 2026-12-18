@@ -207,6 +207,9 @@
           fn(list);
         });
       },
+      markOrderSeen: function (order) {
+        return F.updateDoc(F.doc(db, 'orders', order.id), { seen: true });
+      },
       setOrderStatus: function (order, status) {
         var batch = F.writeBatch(db);
         batch.update(F.doc(db, 'orders', order.id), { status: status });
