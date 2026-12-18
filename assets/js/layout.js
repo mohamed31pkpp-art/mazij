@@ -996,6 +996,31 @@
 
   renderCartCount();
 
+  // وضع الصيانة: يظهر للزوار، والأدمن المسجل يتجاوزه
+  (function maintenance() {
+    if (page === 'admin') return;
+    var overlay = el('div', 'maintenance-overlay');
+    overlay.hidden = true;
+    overlay.innerHTML = '<div class="maintenance-box">' +
+      '<img src="' + MazijImg('assets/img/mazij-logo.webp') + '" alt="لوجو مَزيج">' +
+      '<h2>الموقع دلوقتي فيه صيانة</h2>' +
+      '<p>بيحصل فيه تغييرات، جرّب تاني بعدين.</p>' +
+      '<a class="btn" href="' + WA + '" target="_blank" rel="noopener">كلمنا واتساب</a></div>';
+    document.body.appendChild(overlay);
+    var maintOn = false;
+    function syncMaint() {
+      var bypass = window.MazijCloud && MazijCloud.isAdmin && MazijCloud.isAdmin();
+      overlay.hidden = !(maintOn && !bypass);
+      document.body.style.overflow = overlay.hidden ? '' : 'hidden';
+    }
+    if (window.MazijCloud) {
+      MazijCloud.ready.then(function () {
+        if (MazijCloud.watchMaintenance) MazijCloud.watchMaintenance(function (on) { maintOn = on; syncMaint(); });
+      });
+      MazijCloud.onAuth(syncMaint);
+    }
+  })();
+
   window.MazijUI = {
     el: el, icon: icon, money: money, toast: toast, normalize: normalize,
     addToCart: addToCart, openCart: openCart, openProductModal: openProductModal,
