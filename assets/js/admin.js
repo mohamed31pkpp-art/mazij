@@ -383,22 +383,51 @@
       tr.appendChild(el('td', null, p.name));
       tr.appendChild(el('td', null, sectionTitle(p.section)));
       var tdQty = el('td');
-      var input = el('input');
-      input.type = 'number'; input.min = '0';
-      input.value = p.stock != null ? p.stock : '';
-      input.placeholder = 'غير محدود';
-      input.setAttribute('aria-label', 'مخزون ' + p.name);
-      input.style.width = '130px';
-      input.addEventListener('change', function () {
-        p.stock = input.value === '' ? null : Math.max(0, +input.value);
-        p.available = p.stock == null || p.stock > 0;
-        MazijStore.saveProducts(products); syncProduct(p); renderStock();
-        toast('مخزون ' + p.name + ': ' + (p.stock == null ? 'غير محدود' : p.stock));
-      });
-      tdQty.appendChild(input); tr.appendChild(tdQty);
-      var state = p.stock == null ? 'غير محدود'
-        : p.stock === 0 ? 'نفد' : p.stock <= 3 ? 'قرب يخلص' : 'متوفر';
-      tr.appendChild(el('td', p.stock != null && p.stock <= 3 ? 'stock-low' : null, state));
+      var isPerfume = p.type === 'perfume' || p.type === 'musk';
+      if (isPerfume) {
+        // مخزون العطر: عدد زجاج + جرام خام + مل تعتيق، كلها قابلة للتعديل بحرية
+        var wrap = el('div', 'perfume-stock');
+        [['stockBottles', 'زجاج'], ['stockRawGrams', 'خام (جرام)'], ['stockAgingMl', 'تعتيق (مل)']]
+          .forEach(function (f) {
+            var lab = el('label', null, f[1]);
+            var input = el('input');
+            input.type = 'number'; input.min = '0'; input.step = 'any';
+            input.value = p[f[0]] != null ? p[f[0]] : '';
+            input.placeholder = '0';
+            input.setAttribute('aria-label', f[1] + ' ' + p.name);
+            input.addEventListener('change', function () {
+              p[f[0]] = input.value === '' ? null : Math.max(0, +input.value);
+              MazijStore.saveProducts(products); syncProduct(p);
+              toast(p.name + ' — ' + f[1] + ': ' + (p[f[0]] == null ? 'غير مسجل' : p[f[0]]));
+            });
+            lab.appendChild(input);
+            wrap.appendChild(lab);
+          });
+        tdQty.appendChild(wrap);
+        tr.appendChild(tdQty);
+        var parts = [];
+        if (p.stockBottles != null) parts.push(p.stockBottles + ' زجاجة');
+        if (p.stockRawGrams != null) parts.push(p.stockRawGrams + ' جرام خام');
+        if (p.stockAgingMl != null) parts.push(p.stockAgingMl + ' مل تعتيق');
+        tr.appendChild(el('td', null, parts.length ? parts.join(' · ') : 'غير مسجل'));
+      } else {
+        var input = el('input');
+        input.type = 'number'; input.min = '0';
+        input.value = p.stock != null ? p.stock : '';
+        input.placeholder = 'غير محدود';
+        input.setAttribute('aria-label', 'مخزون ' + p.name);
+        input.style.width = '130px';
+        input.addEventListener('change', function () {
+          p.stock = input.value === '' ? null : Math.max(0, +input.value);
+          p.available = p.stock == null || p.stock > 0;
+          MazijStore.saveProducts(products); syncProduct(p); renderStock();
+          toast('مخزون ' + p.name + ': ' + (p.stock == null ? 'غير محدود' : p.stock));
+        });
+        tdQty.appendChild(input); tr.appendChild(tdQty);
+        var state = p.stock == null ? 'غير محدود'
+          : p.stock === 0 ? 'نفد' : p.stock <= 3 ? 'قرب يخلص' : 'متوفر';
+        tr.appendChild(el('td', p.stock != null && p.stock <= 3 ? 'stock-low' : null, state));
+      }
       body.appendChild(tr);
     });
   }

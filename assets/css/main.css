@@ -822,3 +822,7 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
 .status-step{font-size:.78rem;font-weight:700;color:var(--faint);border:1px solid var(--line-soft);
   border-radius:999px;padding:3px 10px}
 .status-step.done{color:#171205;background:var(--gold);border-color:var(--gold);font-weight:900}
+.perfume-stock{display:flex;gap:10px;flex-wrap:wrap}
+.perfume-stock label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;font-weight:800;color:var(--muted)}
+.perfume-stock input{width:104px;background:var(--bg2);border:1px solid var(--line-soft);color:var(--ink);
+  border-radius:10px;padding:9px 11px;min-height:42px;font-weight:700}
