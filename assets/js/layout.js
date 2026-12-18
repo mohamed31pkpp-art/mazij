@@ -274,6 +274,7 @@
   }
   function subtotal() { return cart.reduce(function (s, c) { return s + c.price * c.qty; }, 0); }
   function addToCart(item) {
+    document.dispatchEvent(new CustomEvent('mazij:add-to-cart', { detail: item }));
     var found = cart.find(function (c) { return c.id === item.id; });
     if (found) found.qty++; else { item.qty = 1; cart.push(item); }
     orderJustPlaced = false;
@@ -496,7 +497,7 @@
       toast((err && err.message) || 'حصلت مشكلة، حاول تاني');
     }
     if (window.MazijCloud && MazijCloud.configured) {
-      MazijCloud.ready.then(function () { return MazijCloud.placeOrder(order); })
+      MazijCloud.ready.then(function () { return MazijCloud.placeOrder(order); }).then(function () { document.dispatchEvent(new CustomEvent('mazij:order-placed', { detail: { id: order.id } })); })
         .then(done).catch(fail);
     } else {
       MazijStore.addOrder(order);
@@ -574,6 +575,7 @@
   }
 
   function openProductModal(p, startView) {
+    document.dispatchEvent(new CustomEvent('mazij:product-view', { detail: { id: p.id, name: p.name } }));
     modalBox.textContent = '';
     var close = el('button', 'close-x'); close.type = 'button';
     close.setAttribute('aria-label', 'إغلاق التفاصيل');

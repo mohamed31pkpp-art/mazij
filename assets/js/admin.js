@@ -175,7 +175,7 @@
         x.setAttribute('aria-pressed', 'false');
       });
       b.setAttribute('aria-pressed', 'true');
-      ['products', 'orders', 'sections', 'stock', 'coupons', 'customers', 'reports', 'settings', 'admins'].forEach(function (t) {
+      ['products', 'orders', 'sections', 'stock', 'coupons', 'customers', 'stats', 'reports', 'settings', 'admins'].forEach(function (t) {
         document.getElementById('tab-' + t).hidden = t !== b.dataset.tab;
       });
       if (b.dataset.tab === 'orders') renderOrders();
@@ -186,6 +186,7 @@
       }
       if (b.dataset.tab === 'customers') loadCustomers();
       if (b.dataset.tab === 'reports') renderReports();
+      if (b.dataset.tab === 'stats') loadStats();
       if (b.dataset.tab === 'admins') {
         renderAdmins();
         if (isCloudAdmin()) cloud.admin.getAdmins().then(renderAdmins).catch(function () {});
@@ -721,6 +722,61 @@
   }
   document.getElementById('customerSearch').addEventListener('input', renderCustomers);
 
+
+  var statsEvents = [], onlineNow = [], unwatchPresence = null;
+  function loadStats() {
+    renderStatsTab();
+    if (isCloudAdmin()) cloud.admin.listAnalytics().then(function (list) {
+      statsEvents = list; renderStatsTab();
+    }).catch(function () {});
+  }
+  function topList(hostId, counts) {
+    var host = document.getElementById(hostId); host.textContent = '';
+    var rows = Object.keys(counts).map(function (k) { return { k: k, n: counts[k] }; })
+      .sort(function (a, b) { return b.n - a.n; }).slice(0, 10);
+    if (!rows.length) { host.appendChild(el('p', null, 'لسه مفيش بيانات.')); return; }
+    rows.forEach(function (r) {
+      var d = el('div', 'stat'); d.appendChild(el('b', null, String(r.n)));
+      d.appendChild(el('span', null, r.k)); host.appendChild(d);
+    });
+  }
+  function renderStatsTab() {
+    var now = new Date(), today = now.toISOString().slice(0, 10);
+    var weekAgo = new Date(now - 7 * 864e5).toISOString();
+    function visitors(list) {
+      var s = {}; list.forEach(function (e) { if (e.visitorId) s[e.visitorId] = 1; });
+      return Object.keys(s).length;
+    }
+    var pv = statsEvents.filter(function (e) { return e.type === 'pageview'; });
+    var grid = document.getElementById('statsGrid'); if (!grid) return;
+    grid.textContent = '';
+    [['موجود دلوقتي', String(onlineNow.length)],
+     ['زوار النهارده', String(visitors(pv.filter(function (e) { return e.day === today; })))],
+     ['زوار آخر 7 أيام', String(visitors(pv.filter(function (e) { return e.createdAt >= weekAgo; })))],
+     ['إجمالي الزوار', String(visitors(pv))],
+     ['مشاهدات صفحات', String(pv.length)],
+     ['جلسات', String(visitors(statsEvents.map(function (e) { return { visitorId: e.sessionId }; })))]
+    ].forEach(function (r) {
+      var d = el('div', 'stat'); d.appendChild(el('b', null, r[1]));
+      d.appendChild(el('span', null, r[0])); grid.appendChild(d);
+    });
+    var pages = {}, prods = {}, sources = {};
+    pv.forEach(function (e) {
+      pages[e.page] = (pages[e.page] || 0) + 1;
+      sources[e.source || 'direct'] = (sources[e.source || 'direct'] || 0) + 1;
+    });
+    statsEvents.filter(function (e) { return e.type === 'product_view'; })
+      .forEach(function (e) { prods[e.productName || e.productId] = (prods[e.productName || e.productId] || 0) + 1; });
+    topList('statsPages', pages); topList('statsProducts', prods); topList('statsSources', sources);
+    var funnel = {};
+    [['زيارة', pv.length],
+     ['شاف منتج', statsEvents.filter(function (e) { return e.type === 'product_view'; }).length],
+     ['ضاف للسلة', statsEvents.filter(function (e) { return e.type === 'add_to_cart'; }).length],
+     ['طلب', statsEvents.filter(function (e) { return e.type === 'order'; }).length]
+    ].forEach(function (r) { funnel[r[0]] = r[1]; });
+    topList('statsFunnel', funnel);
+  }
+
   // ---------- التقارير ----------
   function orderRevenue(o) {
     var t = o.totals || {};
@@ -895,12 +951,19 @@
   var unwatchOrders = null;
   function stopAdminData() {
     if (unwatchOrders) { unwatchOrders(); unwatchOrders = null; }
+    if (unwatchPresence) { unwatchPresence(); unwatchPresence = null; }
     adminDataStarted = false;
     seenOrderIds = null;
   }
   function startAdminData() {
     if (!cloudOn || adminDataStarted || !cloud.isAdmin()) return;
     adminDataStarted = true;
+    unwatchPresence = cloud.admin.watchPresence(function (online) {
+      onlineNow = online;
+      var elx = document.getElementById('statOnline');
+      if (elx) elx.textContent = String(online.length);
+      if (!document.getElementById('tab-stats').hidden) renderStatsTab();
+    });
     unwatchOrders = cloud.admin.watchOrders(function (list) {
         var ids = list.map(function (o) { return o.id; });
         if (seenOrderIds) {
