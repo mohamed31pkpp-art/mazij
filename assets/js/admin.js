@@ -59,33 +59,115 @@
   var notice = document.getElementById('firebaseNotice');
   var gate = document.getElementById('adminGate');
   var main = document.getElementById('adminMain');
+  var authRestored = false;
+  function identityText(u) {
+    var phone = cloud.syntheticPhone(u.email || '');
+    var lines = ['UID: ' + u.uid];
+    if (phone) lines.push('Phone: ' + phone);
+    else if (u.email) lines.push('Email: ' + u.email);
+    return lines.join('\n');
+  }
   function syncGate() {
     if (!cloudOn) {
       notice.textContent = 'اللوحة تعمل الآن بوضع محلي على هذا الجهاز فقط حتى يتم ربط Firebase.';
-      gate.hidden = true; main.hidden = false; return;
+      gate.hidden = true; main.hidden = false;
+      document.querySelector('[data-tab="admins"]').hidden = true;
+      return;
     }
+    if (!authRestored) {
+      // لسه بنسترجع تسجيل الدخول المحفوظ: لا بوابة ولا لوحة عشان ما تومضش
+      notice.textContent = 'بنحمّل اللوحة…';
+      gate.hidden = true; main.hidden = true;
+      return;
+    }
+    var u = cloud.user();
+    document.getElementById('adminSignOutMain').hidden = !cloud.isAdmin();
     if (cloud.isAdmin()) {
       notice.textContent = 'مربوطة بالداتا بيز — التعديلات والطلبات بتتزامن على طول.';
       gate.hidden = true; main.hidden = false;
       document.getElementById('seedBtn').hidden = false;
+      document.getElementById('adminIdentity').hidden = true;
+      startAdminData();
+      if (!document.getElementById('tab-admins').hidden) renderAdmins();
     } else {
-      notice.textContent = cloud.user()
-        ? 'الحساب ده مش حساب الإدارة. ادخل بحساب صاحب المتجر.'
+      stopAdminData();
+      notice.textContent = u
+        ? 'الحساب ده لسه مش في قائمة الأدمنز.'
         : 'سجل دخولك بحساب الإدارة عشان تدير المتجر.';
       gate.hidden = false; main.hidden = true;
+      var box = document.getElementById('adminIdentity');
+      box.hidden = !u;
+      if (u) document.getElementById('adminIdentityData').textContent = identityText(u);
     }
   }
   document.getElementById('adminSignIn').addEventListener('click', function () {
     cloud.ready.then(function () { return cloud.signIn(); }).then(syncGate)
       .catch(function () { toast('تسجيل الدخول مكملش'); });
   });
+  ['adminSignOut', 'adminSignOutMain'].forEach(function (id) {
+    document.getElementById(id).addEventListener('click', function () {
+      cloud.signOut().then(syncGate).catch(function () {});
+    });
+  });
+
+  // دخول الإدارة بالموبايل/الإيميل وكلمة السر (+ إنشاء حساب أول مرة)
+  var loginMode = 'signin';
+  function setLoginMode(mode) {
+    loginMode = mode;
+    document.getElementById('adminModeSignIn').setAttribute('aria-pressed', String(mode === 'signin'));
+    document.getElementById('adminModeRegister').setAttribute('aria-pressed', String(mode === 'register'));
+    document.getElementById('adminNameField').hidden = mode !== 'register';
+    document.getElementById('adminLoginSubmit').textContent =
+      mode === 'register' ? 'إنشاء الحساب والدخول' : 'دخول اللوحة';
+    document.querySelector('#adminLoginForm [name="password"]').autocomplete =
+      mode === 'register' ? 'new-password' : 'current-password';
+  }
+  document.getElementById('adminModeSignIn').addEventListener('click', function () { setLoginMode('signin'); });
+  document.getElementById('adminModeRegister').addEventListener('click', function () { setLoginMode('register'); });
+  function loginError(err) {
+    var code = (err && err.code) || '';
+    if (code === 'auth/email-already-in-use') return 'الحساب ده موجود أصلًا — اختار «تسجيل دخول»';
+    if (code === 'auth/weak-password') return 'كلمة السر ضعيفة — خليها 8 حروف أو أكتر';
+    if (code === 'auth/too-many-requests') return 'محاولات كتير غلط — استنى شوية وجرب تاني';
+    if (code === 'auth/network-request-failed') return 'مفيش اتصال — راجع النت وجرب تاني';
+    if (code === 'auth/invalid-email') return 'اكتب إيميل صحيح أو رقم موبايل مصري من 11 رقم';
+    return 'الدخول مكملش — راجع الرقم/الإيميل وكلمة السر، ولو أول مرة اختار «إنشاء حساب أول مرة»';
+  }
+  document.getElementById('adminLoginForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var fd = new FormData(e.target);
+    var id = String(fd.get('identifier') || '').trim();
+    var password = String(fd.get('password') || '');
+    var name = String(fd.get('name') || '').trim();
+    var isEmail = id.indexOf('@') !== -1;
+    var phone = cloud.normPhone(id);
+    if (!isEmail && !/^01[0-9]{9}$/.test(phone)) {
+      toast('اكتب رقم موبايل مصري صحيح من 11 رقم أو إيميل صحيح'); return;
+    }
+    if (loginMode === 'register' && password.length < 8) {
+      toast('كلمة السر لازم تكون 8 حروف أو أكتر'); return;
+    }
+    var btn = document.getElementById('adminLoginSubmit');
+    btn.disabled = true;
+    var action = loginMode === 'register'
+      ? (isEmail ? cloud.adminRegisterEmail(name, id, password)
+                 : cloud.adminRegisterPhone(name, phone, password))
+      : (isEmail ? cloud.adminSignInEmail(id, password)
+                 : cloud.adminSignInPhone(phone, password));
+    action.then(function () {
+      syncGate();
+      toast(cloud.isAdmin() ? 'أهلًا بيك في اللوحة' : 'تم الدخول — الحساب لسه مش أدمن');
+    }).catch(function (err) {
+      toast(loginError(err));
+    }).then(function () { btn.disabled = false; });
+  });
+
   if (cloud) {
-    // استنى استرجاع تسجيل الدخول المحفوظ قبل إظهار بوابة الدخول
     gate.hidden = true; main.hidden = true;
     notice.textContent = 'بنحمّل اللوحة…';
     cloud.onAuth(syncGate);
-    cloud.ready.then(syncGate);
-  } else syncGate();
+    cloud.ready.then(function () { authRestored = true; syncGate(); });
+  } else { authRestored = true; syncGate(); }
 
   document.querySelectorAll('.admin-tabs button').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -93,7 +175,7 @@
         x.setAttribute('aria-pressed', 'false');
       });
       b.setAttribute('aria-pressed', 'true');
-      ['products', 'orders', 'sections', 'stock', 'coupons', 'customers', 'reports', 'settings'].forEach(function (t) {
+      ['products', 'orders', 'sections', 'stock', 'coupons', 'customers', 'reports', 'settings', 'admins'].forEach(function (t) {
         document.getElementById('tab-' + t).hidden = t !== b.dataset.tab;
       });
       if (b.dataset.tab === 'orders') renderOrders();
@@ -104,6 +186,10 @@
       }
       if (b.dataset.tab === 'customers') loadCustomers();
       if (b.dataset.tab === 'reports') renderReports();
+      if (b.dataset.tab === 'admins') {
+        renderAdmins();
+        if (isCloudAdmin()) cloud.admin.getAdmins().then(renderAdmins).catch(function () {});
+      }
     });
   });
 
@@ -685,6 +771,81 @@
     });
   }
 
+
+  // ---------- الأدمنز ----------
+  function adminRow(label, value, onRemove) {
+    var row = el('div', 'addr-row' + (onRemove ? '' : ' admin-row-main'));
+    row.appendChild(el('span', null, label + ': ' + value));
+    if (onRemove) {
+      var del = el('button', 'chip', 'حذف');
+      del.type = 'button';
+      del.setAttribute('aria-label', 'إزالة الأدمن ' + value);
+      del.addEventListener('click', function () {
+        if (!armed(del, 'اضغط تاني للإزالة')) return;
+        onRemove();
+      });
+      row.appendChild(del);
+    } else {
+      row.appendChild(el('span', 'order-status', 'الأدمن الرئيسي — مايتشالش'));
+    }
+    return row;
+  }
+  function saveAdminsList(list, doneMsg) {
+    cloud.admin.saveAdmins(list).then(function () {
+      renderAdmins();
+      toast(doneMsg);
+    }).catch(function () { toast('حفظ قائمة الأدمنز مكملش'); });
+  }
+  function renderAdmins() {
+    var host = document.getElementById('adminsList');
+    if (!host || !cloudOn) return;
+    var list = cloud.admins();
+    var mainAdmin = cloud.isMainAdmin();
+    host.textContent = '';
+    host.appendChild(adminRow('إيميل', cloud.mainAdminEmail(), null));
+    [['adminEmails', 'إيميل'], ['adminPhones', 'موبايل'], ['adminUids', 'UID']]
+      .forEach(function (pair) {
+        list[pair[0]].forEach(function (value) {
+          host.appendChild(adminRow(pair[1], value, mainAdmin ? function () {
+            var next = cloud.admins();
+            next[pair[0]] = next[pair[0]].filter(function (x) { return x !== value; });
+            saveAdminsList(next, 'اتشال ' + value + ' من الأدمنز');
+          } : null));
+        });
+      });
+    if (!list.adminEmails.length && !list.adminPhones.length && !list.adminUids.length) {
+      host.appendChild(el('p', null, 'لسه مفيش أدمنز تانيين غير الأدمن الرئيسي.'));
+    }
+    document.getElementById('addAdminForm').hidden = !mainAdmin;
+    document.getElementById('adminsHint').textContent = mainAdmin
+      ? 'ضيف الأدمن بإيميله (جوجل أو إيميل وكلمة سر) أو رقم موبايله اللي هيعمل بيه حسابه، أو الـUID اللي بيظهر له لو دخل وهو مش أدمن. الإزالة بتقفل دخوله على طول.'
+      : 'إنت أدمن، بس إضافة وإزالة الأدمنز للأدمن الرئيسي بس.';
+  }
+  document.getElementById('addAdminForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!cloud.isMainAdmin()) { toast('إضافة الأدمنز للأدمن الرئيسي بس'); return; }
+    var id = String(new FormData(e.target).get('identifier') || '').trim();
+    var list = cloud.admins();
+    var phone = cloud.normPhone(id);
+    if (id.indexOf('@') !== -1) {
+      var email = id.toLowerCase();
+      if (email === cloud.mainAdminEmail()) { toast('ده الأدمن الرئيسي أصلًا'); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('اكتب إيميل صحيح'); return; }
+      if (list.adminEmails.indexOf(email) !== -1) { toast('الإيميل ده أدمن أصلًا'); return; }
+      list.adminEmails.push(email);
+    } else if (/^01[0-9]{9}$/.test(phone) && /^[+0-9\s-]+$/.test(id)) {
+      if (list.adminPhones.indexOf(phone) !== -1) { toast('الرقم ده أدمن أصلًا'); return; }
+      list.adminPhones.push(phone);
+    } else if (/^[A-Za-z0-9_-]{10,}$/.test(id)) {
+      if (list.adminUids.indexOf(id) !== -1) { toast('الـUID ده أدمن أصلًا'); return; }
+      list.adminUids.push(id);
+    } else {
+      toast('اكتب إيميل صحيح أو رقم موبايل من 11 رقم أو UID'); return;
+    }
+    e.target.reset();
+    saveAdminsList(list, 'اتضاف أدمن جديد: ' + id);
+  });
+
   // ---------- رفع المنتجات للداتا بيز + مزامنة حية ----------
   document.getElementById('seedBtn').addEventListener('click', function () {
     if (!isCloudAdmin()) return;
@@ -730,10 +891,17 @@
       if (st) { st.textContent = msg; setTimeout(function () { st.textContent = ''; }, 2000); }
     });
   });
-  if (cloudOn) {
-    cloud.ready.then(function () {
-      if (!cloud.isAdmin()) return;
-      cloud.admin.watchOrders(function (list) {
+  var adminDataStarted = false;
+  var unwatchOrders = null;
+  function stopAdminData() {
+    if (unwatchOrders) { unwatchOrders(); unwatchOrders = null; }
+    adminDataStarted = false;
+    seenOrderIds = null;
+  }
+  function startAdminData() {
+    if (!cloudOn || adminDataStarted || !cloud.isAdmin()) return;
+    adminDataStarted = true;
+    unwatchOrders = cloud.admin.watchOrders(function (list) {
         var ids = list.map(function (o) { return o.id; });
         if (seenOrderIds) {
           list.filter(function (o) {
@@ -745,15 +913,14 @@
         renderStats();
         if (!document.getElementById('tab-orders').hidden) renderOrders();
         if (!document.getElementById('tab-reports').hidden) renderReports();
-      });
-      cloud.admin.listCoupons().then(function (list) {
+    });
+    cloud.admin.listCoupons().then(function (list) {
         coupons = list; renderCoupons();
-      }).catch(function () {});
-      cloud.productsReady.then(function () {
+    }).catch(function () {});
+    cloud.productsReady.then(function () {
         products = MazijStore.getProducts();
         sections = MazijStore.getSections();
-        renderProducts(); renderSections(); renderStats();
-      });
+      renderProducts(); renderSections(); renderStats();
     });
   }
 
