@@ -167,6 +167,13 @@
     if (p.caseIncluded) badges.appendChild(el('span', 'badge', 'مع العلبة والمنديل'));
     if (p.type === 'musk') badges.appendChild(el('span', 'badge', 'بليه 7 جرام خام'));
     if (p.options && p.options.length) badges.appendChild(el('span', 'badge', 'متعدد الألوان'));
+    if (p.type === 'watch') {
+      var oh = el('button', 'badge onhand-hint', 'شوفها على الإيد');
+      oh.type = 'button';
+      oh.setAttribute('aria-label', 'عرض ' + p.name + ' على الإيد');
+      oh.addEventListener('click', function () { UI.openProductModal(p, 'onhand'); });
+      badges.appendChild(oh);
+    }
     if (badges.children.length) body.appendChild(badges);
     body.appendChild(el('div', 'price', money(p.price)));
 
