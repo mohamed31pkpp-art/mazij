@@ -9,6 +9,8 @@
   var appliedCoupon = null;
   var orderJustPlaced = false;
   var WA = 'https://wa.me/' + window.MAZIJ_CONFIG.whatsapp;
+  // ساعات بدون معاينة على الإيد بطلب محمد: شي إن مستطيلة بفصوص، روليكس ضهر شفاف، ترند ذهبية تايجر
+  var NO_ONHAND = { 'watch-142': 1, 'watch-83': 1, 'watch-144': 1 };
   var GOVERNORATES = ['القاهرة','الجيزة','الإسكندرية','الدقهلية','الشرقية','الغربية','المنوفية','القليوبية','البحيرة','كفر الشيخ','دمياط','بورسعيد','الإسماعيلية','السويس','الفيوم','بني سويف','المنيا','أسيوط','سوهاج','قنا','الأقصر','أسوان','البحر الأحمر','الوادي الجديد','مطروح','شمال سيناء','جنوب سيناء'];
   var NAV = [
     { page: 'home', href: 'index.html', label: 'الرئيسية' },
@@ -586,7 +588,7 @@
       (p.images && p.images[0]) || 'assets/img/bottle-100ml.webp';
     var viewMode = startView === 'onhand' ? 'onhand' : 'normal';
     function onhandSrc(src) {
-      if (p.type !== 'watch' || !src || /-(back|rear|side|box|close)\.webp$/.test(src)) return null;
+      if (p.type !== 'watch' || NO_ONHAND[p.id] || !src || /-(back|rear|side|box|close)\.webp$/.test(src)) return null;
       return src.replace(/\.webp$/, '-onhand.webp');
     }
     function renderMain() {
