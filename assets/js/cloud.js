@@ -1,0 +1,273 @@
+// ربط متجر مَزيج بـFirebase: تسجيل دخول جوجل، منتجات، طلبات، كوبونات، مفضلة.
+// بدون إعدادات Firebase في config.js يعمل الموقع محليًا كما هو.
+(function () {
+  'use strict';
+  var cfg = (window.MAZIJ_CONFIG || {}).firebase || {};
+  var configured = Boolean(cfg.apiKey && cfg.projectId);
+  var SDK = 'https://www.gstatic.com/firebasejs/11.0.2/';
+  var app = null, auth = null, db = null, F = null;
+  var user = null, profile = null;
+  var listeners = [];
+  var resolveReady, resolveProducts;
+  var ready = new Promise(function (r) { resolveReady = r; });
+  var productsReady = new Promise(function (r) { resolveProducts = r; });
+
+  function emit() { listeners.forEach(function (fn) { try { fn(user, profile); } catch (e) {} }); }
+  function favLocal() {
+    try { return JSON.parse(localStorage.getItem('mazij_favorites_v1') || '[]'); }
+    catch (e) { return []; }
+  }
+  function favSave(ids) {
+    try { localStorage.setItem('mazij_favorites_v1', JSON.stringify(ids)); } catch (e) {}
+  }
+
+  var api = {
+    configured: configured,
+    ready: ready,
+    productsReady: productsReady,
+    user: function () { return user; },
+    profile: function () { return profile; },
+    isAdmin: function () {
+      return Boolean(user && user.email &&
+        user.email.toLowerCase() === String(window.MAZIJ_CONFIG.adminEmail || '').toLowerCase());
+    },
+    onAuth: function (fn) { listeners.push(fn); if (auth) fn(user, profile); },
+    signIn: function () {
+      if (!auth) return Promise.reject(new Error('not-configured'));
+      var provider = new F.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      return F.signInWithPopup(auth, provider);
+    },
+    signOut: function () { return auth ? F.signOut(auth) : Promise.resolve(); },
+    favorites: function () {
+      return (profile && profile.favorites) || favLocal();
+    },
+    isFavorite: function (id) { return api.favorites().indexOf(id) !== -1; },
+    toggleFavorite: function (id) {
+      var ids = api.favorites().slice();
+      var i = ids.indexOf(id);
+      if (i === -1) ids.push(id); else ids.splice(i, 1);
+      favSave(ids);
+      if (profile) profile.favorites = ids;
+      if (user && db) {
+        F.setDoc(F.doc(db, 'users', user.uid), { favorites: ids }, { merge: true })
+          .catch(function () {});
+      }
+      document.dispatchEvent(new CustomEvent('mazij:favorites', { detail: ids }));
+      return i === -1;
+    },
+    saveProfile: function (patch) {
+      if (!user || !db) return Promise.reject(new Error('not-signed-in'));
+      profile = Object.assign({}, profile, patch);
+      return F.setDoc(F.doc(db, 'users', user.uid), patch, { merge: true });
+    },
+    myOrders: function () {
+      if (!user || !db) return Promise.resolve([]);
+      var q = F.query(F.collection(db, 'orders'),
+        F.where('customerUid', '==', user.uid));
+      return F.getDocs(q).then(function (snap) {
+        var list = [];
+        snap.forEach(function (d) { list.push(Object.assign({ docId: d.id }, d.data())); });
+        list.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+        return list;
+      });
+    },
+    checkCoupon: function (code, subtotal) {
+      if (!db) return Promise.reject(new Error('not-configured'));
+      code = String(code || '').trim().toUpperCase();
+      if (!code) return Promise.reject(new Error('empty'));
+      return F.getDoc(F.doc(db, 'coupons', code)).then(function (snap) {
+        if (!snap.exists()) throw new Error('الكوبون غير موجود');
+        var c = snap.data();
+        if (!c.active) throw new Error('الكوبون غير مفعّل');
+        if (c.expiresAt && new Date(c.expiresAt) < new Date()) throw new Error('الكوبون انتهت صلاحيته');
+        if (c.minOrder && subtotal < c.minOrder) {
+          throw new Error('الكوبون يعمل على طلبات فوق ' + c.minOrder + ' جنيه');
+        }
+        if (c.usageLimit && (c.usedCount || 0) >= c.usageLimit) throw new Error('الكوبون استُخدم بالكامل');
+        var discount = c.type === 'percent'
+          ? Math.round(subtotal * c.value / 100)
+          : Math.min(c.value, subtotal);
+        return { code: code, type: c.type, value: c.value, discount: discount };
+      });
+    },
+    // إنشاء طلب في الداتا بيز مع خصم المخزون وعدّاد الكوبون في عملية واحدة
+    placeOrder: function (order) {
+      if (!db) return Promise.reject(new Error('not-configured'));
+      order.customerUid = user ? user.uid : null;
+      order.customerEmail = user ? user.email : '';
+      var byProduct = {};
+      order.items.forEach(function (c) {
+        var pid = c.productId || c.id;
+        byProduct[pid] = (byProduct[pid] || 0) + c.qty;
+      });
+      var pids = Object.keys(byProduct);
+      return F.runTransaction(db, function (tx) {
+        var reads = pids.map(function (pid) {
+          return tx.get(F.doc(db, 'products', pid));
+        });
+        var couponRead = order.coupon
+          ? tx.get(F.doc(db, 'coupons', order.coupon.code))
+          : Promise.resolve(null);
+        return Promise.all(reads.concat([couponRead])).then(function (snaps) {
+          snaps.slice(0, pids.length).forEach(function (snap, i) {
+            if (!snap.exists()) return;
+            var stock = snap.data().stock;
+            if (stock != null && stock < byProduct[pids[i]]) {
+              throw new Error('الكمية المتوفرة من «' + snap.data().name + '» لا تكفي');
+            }
+          });
+          order.stockItems = {};
+          snaps.slice(0, pids.length).forEach(function (snap, i) {
+            var stock = snap.exists() ? snap.data().stock : null;
+            if (stock != null) {
+              var left = stock - byProduct[pids[i]];
+              order.stockItems[pids[i]] = byProduct[pids[i]];
+              tx.update(F.doc(db, 'products', pids[i]),
+                { stock: left, available: left > 0 });
+            }
+          });
+          var couponSnap = snaps[snaps.length - 1];
+          if (order.coupon && couponSnap && couponSnap.exists()) {
+            tx.update(F.doc(db, 'coupons', order.coupon.code),
+              { usedCount: (couponSnap.data().usedCount || 0) + 1 });
+          }
+          tx.set(F.doc(db, 'orders', order.id), Object.assign({}, order, {
+            createdAtServer: F.serverTimestamp()
+          }));
+        });
+      });
+    },
+    // أدوات الداشبورد
+    admin: {
+      listOrders: function () {
+        var q = F.query(F.collection(db, 'orders'), F.orderBy('createdAt', 'desc'), F.limit(500));
+        return F.getDocs(q).then(function (snap) {
+          var list = [];
+          snap.forEach(function (d) { list.push(Object.assign({ docId: d.id }, d.data())); });
+          return list;
+        });
+      },
+      watchOrders: function (fn) {
+        var q = F.query(F.collection(db, 'orders'), F.orderBy('createdAt', 'desc'), F.limit(200));
+        return F.onSnapshot(q, function (snap) {
+          var list = [];
+          snap.forEach(function (d) { list.push(Object.assign({ docId: d.id }, d.data())); });
+          fn(list);
+        });
+      },
+      setOrderStatus: function (order, status) {
+        var batch = F.writeBatch(db);
+        batch.update(F.doc(db, 'orders', order.id), { status: status });
+        if (status === 'ملغي' && order.status !== 'ملغي') {
+          var byProduct = order.stockItems || {};
+          Object.keys(byProduct).forEach(function (pid) {
+            batch.update(F.doc(db, 'products', pid),
+              { stock: F.increment(byProduct[pid]), available: true });
+          });
+        }
+        return batch.commit();
+      },
+      saveProduct: function (p) {
+        return F.setDoc(F.doc(db, 'products', p.id), p, { merge: true });
+      },
+      deleteProduct: function (id) { return F.deleteDoc(F.doc(db, 'products', id)); },
+      listCoupons: function () {
+        return F.getDocs(F.collection(db, 'coupons')).then(function (snap) {
+          var list = [];
+          snap.forEach(function (d) { list.push(Object.assign({ code: d.id }, d.data())); });
+          return list;
+        });
+      },
+      saveCoupon: function (c) {
+        var code = c.code; delete c.code;
+        return F.setDoc(F.doc(db, 'coupons', code), c, { merge: true });
+      },
+      deleteCoupon: function (code) { return F.deleteDoc(F.doc(db, 'coupons', code)); },
+      saveSettings: function (s) {
+        return F.setDoc(F.doc(db, 'settings', 'store'), s, { merge: true });
+      },
+      seedProducts: function (products, sections, settings) {
+        var chunks = [];
+        for (var i = 0; i < products.length; i += 400) chunks.push(products.slice(i, i + 400));
+        var chain = Promise.resolve();
+        chunks.forEach(function (chunk) {
+          chain = chain.then(function () {
+            var batch = F.writeBatch(db);
+            chunk.forEach(function (p) {
+              var copy = Object.assign({}, p);
+              if (copy.stock === undefined) copy.stock = null;
+              batch.set(F.doc(db, 'products', p.id), copy, { merge: true });
+            });
+            return batch.commit();
+          });
+        });
+        return chain.then(function () {
+          return F.setDoc(F.doc(db, 'settings', 'store'),
+            Object.assign({}, settings, { sections: sections }), { merge: true });
+        });
+      }
+    }
+  };
+  window.MazijCloud = api;
+
+  if (!configured) { resolveReady(null); resolveProducts(false); return; }
+
+  Promise.all([
+    import(SDK + 'firebase-app.js'),
+    import(SDK + 'firebase-auth.js'),
+    import(SDK + 'firebase-firestore.js')
+  ]).then(function (mods) {
+    F = Object.assign({}, mods[0], mods[1], mods[2]);
+    app = F.initializeApp(cfg);
+    auth = F.getAuth(app);
+    db = F.getFirestore(app);
+
+    // مزامنة المنتجات والإعدادات من الداتا بيز (مع كاش محلي)
+    var sync = Promise.all([
+      F.getDocs(F.collection(db, 'products')),
+      F.getDoc(F.doc(db, 'settings', 'store'))
+    ]).then(function (res) {
+      var snap = res[0], settingsSnap = res[1];
+      if (!snap.empty) {
+        var products = [];
+        snap.forEach(function (d) { products.push(Object.assign({ id: d.id }, d.data())); });
+        products.sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); });
+        MazijStore.saveProducts(products);
+      }
+      if (settingsSnap.exists()) {
+        var s = settingsSnap.data();
+        if (s.sections) MazijStore.saveSections(s.sections);
+        var copy = Object.assign({}, s); delete copy.sections;
+        MazijStore.saveSettings(Object.assign({}, MazijStore.getSettings(), copy));
+      }
+      resolveProducts(true);
+    }).catch(function () { resolveProducts(false); });
+    setTimeout(function () { resolveProducts(false); }, 3500);
+    void sync;
+
+    F.onAuthStateChanged(auth, function (u) {
+      user = u;
+      if (!u) { profile = null; emit(); resolveReady(null); return; }
+      var ref = F.doc(db, 'users', u.uid);
+      F.getDoc(ref).then(function (snap) {
+        if (snap.exists()) {
+          profile = snap.data();
+          var merged = Array.from(new Set([].concat(profile.favorites || [], favLocal())));
+          if (merged.length !== (profile.favorites || []).length) {
+            profile.favorites = merged;
+            F.setDoc(ref, { favorites: merged }, { merge: true }).catch(function () {});
+          }
+          favSave(profile.favorites || []);
+        } else {
+          profile = {
+            name: u.displayName || '', email: u.email || '', phone: '',
+            addresses: [], favorites: favLocal(), createdAt: new Date().toISOString()
+          };
+          F.setDoc(ref, profile).catch(function () {});
+        }
+        emit(); resolveReady(user);
+      }).catch(function () { emit(); resolveReady(user); });
+    });
+  }).catch(function () { resolveReady(null); resolveProducts(false); });
+})();
