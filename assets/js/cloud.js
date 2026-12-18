@@ -246,6 +246,7 @@
           return list;
         });
       },
+      deleteCustomer: function (uid) { return F.deleteDoc(F.doc(db, 'users', uid)); },
       setCustomerOffer: function (uid, discountPercent, offerNote) {
         return F.setDoc(F.doc(db, 'users', uid),
           { discountPercent: discountPercent || 0, offerNote: offerNote || '' }, { merge: true });

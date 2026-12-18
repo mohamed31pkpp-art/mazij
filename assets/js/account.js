@@ -45,7 +45,7 @@
     c.appendChild(el('h3', null, 'أو برقم الموبايل وكلمة سر'));
     var mode = 'login';
     var form = el('form', 'form-grid');
-    var nameLabel = el('label', 'field', 'الاسم');
+    var nameLabel = el('label', 'field', 'الاسم الرباعي بالكامل');
     var nameInput = el('input'); nameInput.name = 'mazij-customer-name'; nameInput.autocomplete = 'off';
     nameLabel.appendChild(nameInput); nameLabel.hidden = true;
     form.appendChild(nameLabel);
@@ -65,7 +65,7 @@
       var phone = phoneInput.value.replace(/[\s-]/g, '');
       if (!/^01[0-9]{9}$/.test(phone)) { UI.toast('اكتب رقم موبايل مصري صحيح من 11 رقم'); return; }
       if (passInput.value.length < 6) { UI.toast('كلمة السر لازم 6 حروف أو أرقام على الأقل'); return; }
-      if (mode === 'register' && !nameInput.value.trim()) { UI.toast('اكتب اسمك'); return; }
+      if (mode === 'register' && !MazijStore.validFullName(nameInput.value)) { UI.toast('اكتب اسمك الحقيقي الرباعي بالكامل'); nameInput.focus(); return; }
       submit.disabled = true;
       MazijCloud.ready.then(function () {
         return mode === 'register'
@@ -185,8 +185,11 @@
     }
     var c = card('بياناتي');
     c.appendChild(el('p', null, (profile.name || user.displayName || '') + ' — ' + (user.email || '')));
+    if (!MazijStore.validFullName(profile.name || user.displayName || '')) {
+      c.appendChild(el('p', 'form-msg', 'كمّل اسمك الحقيقي الرباعي هنا عشان تقدر تطلب من الموقع.'));
+    }
     var form = el('form', 'form-grid');
-    var nameLabel = el('label', 'field', 'الاسم');
+    var nameLabel = el('label', 'field', 'الاسم الرباعي بالكامل');
     var nameInput = el('input'); nameInput.value = profile.name || user.displayName || '';
     nameLabel.appendChild(nameInput); form.appendChild(nameLabel);
     var phoneLabel = el('label', 'field', 'رقم التلفون');
@@ -198,6 +201,7 @@
     saveWrap.appendChild(save); form.appendChild(saveWrap);
     form.addEventListener('submit', function (e) {
       e.preventDefault();
+      if (!MazijStore.validFullName(nameInput.value)) { UI.toast('اكتب اسمك الحقيقي الرباعي بالكامل'); nameInput.focus(); return; }
       MazijCloud.saveProfile({ name: nameInput.value.trim(), phone: phoneInput.value.trim() })
         .then(function () { UI.toast('اتحفظت بياناتك'); })
         .catch(function () { UI.toast('الحفظ مكملش، حاول تاني'); });
