@@ -673,7 +673,16 @@
     }
     delete btn.dataset.armed;
     btn.disabled = true; btn.textContent = 'بنرفع…';
-    var list = products.map(function (p, i) { return Object.assign({ sort: i }, p); });
+    // الرفع يدمج كتالوج الموقع الحالي (أسماء/صور/موديلات) مع أسعار ومخزون الداشبورد
+    var byId = {};
+    products.forEach(function (p) { byId[p.id] = p; });
+    var list = window.MAZIJ_SEED.products.map(function (seed, i) {
+      var cur = byId[seed.id] || {};
+      var merged = Object.assign({ sort: i }, seed);
+      ['price','available','stock','stockRawGrams','stockAgingMl','bottles30','bottles50','bottles100','sample30','sample50','tester10','tester5']
+        .forEach(function (k) { if (cur[k] !== undefined) merged[k] = cur[k]; });
+      return merged;
+    });
     cloud.admin.seedProducts(list, sections, settings).then(function () {
       btn.disabled = false; btn.textContent = 'رفع المنتجات الحالية للداتا بيز';
       toast('اترفعت المنتجات للداتا بيز بنجاح');
