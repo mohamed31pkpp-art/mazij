@@ -121,6 +121,33 @@ nav.main + .search-btn{margin-inline-start:0}
 }
 .menu-foot{margin-top:20px;color:var(--muted);font-size:.88rem;text-align:center;line-height:1.9}
 
+/* ---------- هيرو الفيديو ---------- */
+.video-hero{
+  position:relative;overflow:hidden;background:#000;
+  height:min(86svh,980px);min-height:560px;
+}
+.video-hero video{
+  position:absolute;inset:0;width:100%;height:100%;
+  object-fit:cover;object-position:center 38%;
+}
+.video-hero-shade{
+  position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(0,0,0,.28),transparent 26%,transparent 72%,rgba(10,9,8,.72));
+}
+.sound-btn{
+  position:absolute;top:16px;inset-inline-end:16px;z-index:3;
+  background:rgba(10,9,8,.62);color:var(--gold2);border:1px solid var(--line);
+  border-radius:999px;padding:9px 18px;font-weight:800;font-size:.9rem;min-height:44px;
+  backdrop-filter:blur(8px);transition:border-color .2s,background .2s;
+}
+.sound-btn:hover{border-color:var(--gold);background:rgba(10,9,8,.85)}
+.video-hero-cta{
+  position:absolute;z-index:3;bottom:26px;inset-inline:0;
+  display:flex;gap:12px;justify-content:center;flex-wrap:wrap;padding-inline:16px;
+}
+.hero-points-bar{border-bottom:1px solid var(--line-soft);background:var(--bg2)}
+.hero-points-bar .hero-points{justify-content:center;margin-top:0;padding:16px 0}
+
 /* ---------- هيرو ---------- */
 .hero{position:relative;overflow:hidden;background:
   radial-gradient(900px 520px at 85% -10%,rgba(201,162,75,.16),transparent 60%),
@@ -594,6 +621,10 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
   .chips-row{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
   .chips-row::-webkit-scrollbar{display:none}
   .chip{white-space:nowrap;flex-shrink:0}
+  .video-hero{height:80svh;min-height:540px}
+  .video-hero video{object-position:center 42%}
+  .video-hero-cta{bottom:20px}
+  .video-hero-cta .btn{padding:12px 20px}
   .hero-in{grid-template-columns:1fr;gap:44px;padding:48px 0 64px;text-align:center}
   .hero p.lead{margin-inline:auto}
   .hero-cta,.hero-points{justify-content:center}
