@@ -55,6 +55,25 @@
       return F.signInWithPopup(auth, provider);
     },
     signOut: function () { return auth ? F.signOut(auth) : Promise.resolve(); },
+    signInFacebook: function () {
+      if (!auth) return Promise.reject(new Error('not-configured'));
+      var provider = new F.FacebookAuthProvider();
+      provider.addScope('email');
+      return F.signInWithPopup(auth, provider);
+    },
+    // دخول برقم الموبايل وكلمة سر دون رسائل تأكيد (حساب داخلي مربوط بالرقم)
+    phoneEmail: function (phone) { return phone + '@customers.mazij-store.app'; },
+    registerPhone: function (name, phone, password) {
+      if (!auth) return Promise.reject(new Error('not-configured'));
+      return F.createUserWithEmailAndPassword(auth, api.phoneEmail(phone), password)
+        .then(function (cred) {
+          return F.updateProfile(cred.user, { displayName: name }).then(function () { return cred; });
+        });
+    },
+    signInPhone: function (phone, password) {
+      if (!auth) return Promise.reject(new Error('not-configured'));
+      return F.signInWithEmailAndPassword(auth, api.phoneEmail(phone), password);
+    },
     favorites: function () {
       return (profile && profile.favorites) || favLocal();
     },
@@ -255,6 +274,8 @@
     F = Object.assign({}, mods[0], mods[1], mods[2]);
     app = F.initializeApp(cfg);
     auth = F.getAuth(app);
+    // حفظ تسجيل الدخول على الجهاز (العميل والإدارة) دون إعادة دخول كل مرة
+    F.setPersistence(auth, F.browserLocalPersistence).catch(function () {});
     db = F.getFirestore(app);
 
     // مزامنة المنتجات والإعدادات من الداتا بيز (مع كاش محلي)
@@ -294,8 +315,10 @@
           }
           favSave(profile.favorites || []);
         } else {
+          var synthetic = /@customers\.mazij-store\.app$/.test(u.email || '');
           profile = {
-            name: u.displayName || '', email: u.email || '', phone: '',
+            name: u.displayName || '', email: synthetic ? '' : (u.email || ''),
+            phone: synthetic ? String(u.email).split('@')[0] : '',
             addresses: [], favorites: favLocal(), createdAt: new Date().toISOString()
           };
           F.setDoc(ref, profile).catch(function () {});

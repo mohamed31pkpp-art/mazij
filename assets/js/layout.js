@@ -703,7 +703,7 @@
     function sync() {
       var u = window.MazijCloud && MazijCloud.user();
       btn.classList.toggle('signed', Boolean(u));
-      btn.setAttribute('aria-label', u ? 'حسابي وطلباتي' : 'تسجيل الدخول بحساب جوجل');
+      btn.setAttribute('aria-label', u ? 'حسابي وطلباتي' : 'تسجيل الدخول');
       btn.title = u ? (u.displayName || 'حسابي') : 'تسجيل الدخول';
       if (u) {
         var prof = MazijCloud.profile() || {};
@@ -721,15 +721,7 @@
         }
       }
     }
-    btn.addEventListener('click', function () {
-      if (window.MazijCloud && MazijCloud.user()) { location.href = 'account.html'; return; }
-      if (!window.MazijCloud || !MazijCloud.configured) {
-        toast('تسجيل الدخول هيشتغل بعد ربط الداتا بيز'); return;
-      }
-      MazijCloud.ready.then(function () { return MazijCloud.signIn(); })
-        .then(function () { toast('أهلًا بيك في مَزيج'); sync(); })
-        .catch(function () { toast('تسجيل الدخول مكملش، حاول تاني'); });
-    });
+    btn.addEventListener('click', function () { location.href = 'account.html'; });
     if (window.MazijCloud) MazijCloud.onAuth(sync);
     sync();
   })();
