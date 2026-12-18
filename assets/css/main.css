@@ -831,3 +831,8 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
 .order-title:hover{color:var(--gold2)}
 .order-close{flex:none}
 .order-details{margin-top:8px}
+
+.btn.danger{color:var(--danger);border-color:rgba(224,138,122,.45)}
+.perfume-stock{display:flex;flex-wrap:wrap;gap:8px;min-width:280px}
+.perfume-stock label{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:var(--muted)}
+.perfume-stock input{width:76px}

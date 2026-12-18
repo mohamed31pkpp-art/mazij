@@ -207,7 +207,7 @@
           '<div class="totals" id="totals"></div>' +
           '<form class="checkout" id="checkoutForm">' +
             '<h3>بيانات التوصيل</h3>' +
-            '<label class="field">الاسم بالكامل<input type="text" name="name" autocomplete="name" required></label>' +
+            '<label class="field">الاسم الرباعي بالكامل<input type="text" name="name" autocomplete="name" required></label>' +
             '<label class="field">رقم التلفون<input type="tel" name="phone" autocomplete="tel" inputmode="tel" required placeholder="01xxxxxxxxx"></label>' +
             '<label class="field">منطقة التوصيل<select name="zone" id="zoneSelect" required>' +
               '<option value="">اختر منطقة التوصيل</option>' +
@@ -409,6 +409,11 @@
     if (!cart.length) return;
     var form = e.target;
     var fd = new FormData(form);
+    if (!MazijStore.validFullName(fd.get('name'))) {
+      toast('اكتب اسمك الحقيقي الرباعي بالكامل عشان نقدر نأكد الطلب');
+      form.querySelector('[name="name"]').focus();
+      return;
+    }
     var phone = String(fd.get('phone')).replace(/[\s-]/g, '');
     if (!/^01[0-9]{9}$/.test(phone)) {
       toast('اكتب رقم تلفون مصري صحيح من 11 رقم يبدأ بـ01');
