@@ -17,6 +17,12 @@
   };
   window.MazijStore = {
     keys: K,
+    // اسم حقيقي رباعي: 4 كلمات حروف فقط على الأقل، كل كلمة حرفين أو أكثر
+    validFullName: function (name) {
+      var words = String(name || '').trim().replace(/\s+/g, ' ').split(' ');
+      if (words.length < 4) return false;
+      return words.every(function (w) { return /^[\u0621-\u064A\u066E-\u06D3A-Za-z]{2,}$/.test(w); });
+    },
     firebaseConfigured: function () {
       var f = (window.MAZIJ_CONFIG || {}).firebase || {};
       return Boolean(f.apiKey && f.projectId);
