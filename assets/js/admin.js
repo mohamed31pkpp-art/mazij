@@ -417,7 +417,8 @@
         }
       });
       details.appendChild(el('p', null, new Date(o.createdAt).toLocaleString('ar-EG') +
-        ' · التلفون: ' + o.customer.phone + ' · المحافظة: ' + o.customer.governorate +
+        ' · التلفون: ' + o.customer.phone +
+        (o.customer.zone === 'pickup' ? ' · استلام من المحل (بدون شحن وبدون ديبوزيت)' : ' · المحافظة: ' + o.customer.governorate) +
         ' · العنوان: ' + o.customer.address));
       if (o.customer.notes) details.appendChild(el('p', null, 'ملاحظات: ' + o.customer.notes));
       var ul = el('ul');

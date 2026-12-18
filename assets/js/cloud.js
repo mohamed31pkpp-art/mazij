@@ -300,16 +300,36 @@
       if (!db) return Promise.resolve();
       ev = clean(ev || {});
       ev.uid = user ? user.uid : null;
+      if (user && !ev.personName) ev.personName = (profile && profile.name) || user.displayName || 'عميل مسجل';
+      if (user && !ev.personPhone) ev.personPhone = (profile && profile.phone) || syntheticPhone(user.email) || '';
       ev.createdAt = new Date().toISOString();
       ev.day = ev.createdAt.slice(0, 10);
       return F.addDoc(F.collection(db, 'analytics'), ev).catch(function () {});
     },
-    heartbeat: function (sessionId, page) {
+    heartbeat: function (sessionId, page, extra) {
       if (!db || !sessionId) return Promise.resolve();
-      return F.setDoc(F.doc(db, 'presence', sessionId), {
+      var doc = Object.assign({}, extra || {}, {
         page: page || '', uid: user ? user.uid : null,
         lastSeen: new Date().toISOString(), ts: Date.now()
-      }, { merge: true }).catch(function () {});
+      });
+      if (user && !doc.personName) doc.personName = (profile && profile.name) || user.displayName || 'عميل مسجل';
+      if (user && !doc.personPhone) doc.personPhone = (profile && profile.phone) || syntheticPhone(user.email) || '';
+      return F.setDoc(F.doc(db, 'presence', sessionId), clean(doc), { merge: true }).catch(function () {});
+    },
+    watchMaintenance: function (fn) {
+      if (!db) { fn(false); return function () {}; }
+      return F.onSnapshot(F.doc(db, 'settings', 'store'), function (snap) {
+        fn(Boolean(snap.exists() && snap.data().maintenance));
+      }, function () { fn(false); });
+    },
+    listReviews: function () {
+      if (!db) return Promise.resolve([]);
+      return F.getDocs(F.collection(db, 'reviews')).then(function (snap) {
+        var list = [];
+        snap.forEach(function (d) { var v = d.data(); if (v.approved !== false) list.push(Object.assign({ id: d.id }, v)); });
+        list.sort(function (a,b){ return String(b.createdAt||'').localeCompare(String(a.createdAt||'')); });
+        return list.slice(0, 12);
+      }).catch(function () { return []; });
     },
     logActivity: function (productId) {
       if (!db || !user) return Promise.resolve();
@@ -332,12 +352,34 @@
           return list;
         });
       },
+      watchAnalytics: function (fn) {
+        var q = F.query(F.collection(db, 'analytics'), F.orderBy('createdAt', 'desc'), F.limit(500));
+        return F.onSnapshot(q, function (snap) {
+          var list = [];
+          snap.forEach(function (d) { list.push(Object.assign({ docId: d.id }, d.data())); });
+          fn(list);
+        }, function () { fn([]); });
+      },
+      listReviews: function () {
+        return F.getDocs(F.collection(db, 'reviews')).then(function (snap) {
+          var list = [];
+          snap.forEach(function (d) { list.push(Object.assign({ id: d.id }, d.data())); });
+          list.sort(function (a,b){ return String(b.createdAt||'').localeCompare(String(a.createdAt||'')); });
+          return list;
+        });
+      },
+      saveReview: function (r) {
+        var id = r.id || ('rev-' + Date.now().toString(36));
+        var copy = Object.assign({}, r); delete copy.id;
+        return F.setDoc(F.doc(db, 'reviews', id), clean(copy), { merge: true });
+      },
+      deleteReview: function (id) { return F.deleteDoc(F.doc(db, 'reviews', id)); },
       watchPresence: function (fn) {
         return F.onSnapshot(F.collection(db, 'presence'), function (snap) {
           var now = Date.now(), online = [];
           snap.forEach(function (d) {
             var v = d.data();
-            if (v.ts && now - v.ts < 60000) online.push(v);
+            if (v.ts && now - v.ts < 60000) online.push(Object.assign({ sessionId: d.id }, v));
           });
           fn(online);
         }, function () { fn([]); });
