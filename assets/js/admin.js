@@ -74,8 +74,13 @@
     cloud.ready.then(function () { return cloud.signIn(); }).then(syncGate)
       .catch(function () { toast('تسجيل الدخول مكملش'); });
   });
-  if (cloud) cloud.onAuth(syncGate);
-  syncGate();
+  if (cloud) {
+    // استنى استرجاع تسجيل الدخول المحفوظ قبل إظهار بوابة الدخول
+    gate.hidden = true; main.hidden = true;
+    notice.textContent = 'بنحمّل اللوحة…';
+    cloud.onAuth(syncGate);
+    cloud.ready.then(syncGate);
+  } else syncGate();
 
   document.querySelectorAll('.admin-tabs button').forEach(function (b) {
     b.addEventListener('click', function () {

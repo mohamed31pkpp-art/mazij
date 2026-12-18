@@ -15,18 +15,85 @@
     host.textContent = '';
     var c = card('تسجيل الدخول');
     c.appendChild(el('p', null,
-      'سجل دخولك بحساب جوجل عشان تشوف طلباتك وحالتها، وتحفظ عناوينك ومفضلتك، وبياناتك تتملى لوحدها وانت بتطلب.'));
+      'سجل دخولك عشان تشوف طلباتك وحالتها، وتحفظ عناوينك ومفضلتك، وبياناتك تتملى لوحدها وانت بتطلب. تسجيل دخولك بيتحفظ على جهازك.'));
     var btn = el('button', 'btn google-btn');
     btn.type = 'button';
     btn.appendChild(UI.icon('ri-google-fill'));
     btn.appendChild(document.createTextNode('تسجيل الدخول بحساب جوجل'));
     btn.addEventListener('click', function () {
-      if (!MazijCloud.configured) { UI.toast('تسجيل الدخول هيشتغل بعد ربط الداتا بيز'); return; }
       btn.disabled = true;
       MazijCloud.ready.then(function () { return MazijCloud.signIn(); })
         .catch(function () { btn.disabled = false; UI.toast('تسجيل الدخول مكملش، حاول تاني'); });
     });
     c.appendChild(btn);
+    var fb = el('button', 'btn ghost google-btn');
+    fb.type = 'button'; fb.style.marginInlineStart = '10px';
+    fb.appendChild(UI.icon('ri-facebook-fill'));
+    fb.appendChild(document.createTextNode('تسجيل الدخول بفيسبوك'));
+    fb.addEventListener('click', function () {
+      fb.disabled = true;
+      MazijCloud.ready.then(function () { return MazijCloud.signInFacebook(); })
+        .catch(function (e) {
+          fb.disabled = false;
+          UI.toast(e && e.code === 'auth/operation-not-allowed'
+            ? 'دخول فيسبوك لسه بيتجهز، استخدم جوجل أو رقم الموبايل'
+            : 'تسجيل الدخول مكملش، حاول تاني');
+        });
+    });
+    c.appendChild(fb);
+
+    c.appendChild(el('h3', null, 'أو برقم الموبايل وكلمة سر'));
+    var mode = 'login';
+    var form = el('form', 'form-grid');
+    var nameLabel = el('label', 'field', 'الاسم');
+    var nameInput = el('input'); nameInput.autocomplete = 'name';
+    nameLabel.appendChild(nameInput); nameLabel.hidden = true;
+    form.appendChild(nameLabel);
+    var phoneLabel = el('label', 'field', 'رقم الموبايل');
+    var phoneInput = el('input'); phoneInput.type = 'tel'; phoneInput.inputMode = 'tel';
+    phoneInput.autocomplete = 'tel'; phoneInput.placeholder = '01xxxxxxxxx';
+    phoneLabel.appendChild(phoneInput); form.appendChild(phoneLabel);
+    var passLabel = el('label', 'field', 'كلمة السر');
+    var passInput = el('input'); passInput.type = 'password';
+    passInput.autocomplete = 'current-password';
+    passLabel.appendChild(passInput); form.appendChild(passLabel);
+    var submitWrap = el('div');
+    var submit = el('button', 'btn small', 'تسجيل الدخول'); submit.type = 'submit';
+    submitWrap.appendChild(submit); form.appendChild(submitWrap);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var phone = phoneInput.value.replace(/[\s-]/g, '');
+      if (!/^01[0-9]{9}$/.test(phone)) { UI.toast('اكتب رقم موبايل مصري صحيح من 11 رقم'); return; }
+      if (passInput.value.length < 6) { UI.toast('كلمة السر لازم 6 حروف أو أرقام على الأقل'); return; }
+      if (mode === 'register' && !nameInput.value.trim()) { UI.toast('اكتب اسمك'); return; }
+      submit.disabled = true;
+      MazijCloud.ready.then(function () {
+        return mode === 'register'
+          ? MazijCloud.registerPhone(nameInput.value.trim(), phone, passInput.value)
+          : MazijCloud.signInPhone(phone, passInput.value);
+      }).then(function () {
+        UI.toast(mode === 'register' ? 'اتعمل حسابك، أهلًا بيك في مَزيج' : 'أهلًا بيك في مَزيج');
+      }).catch(function (err) {
+        submit.disabled = false;
+        var code = err && err.code;
+        UI.toast(code === 'auth/email-already-in-use' ? 'الرقم ده مسجل قبل كده، سجل دخولك'
+          : (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found')
+            ? 'الرقم أو كلمة السر غلط، أو لسه معندكش حساب'
+            : 'مكملش، حاول تاني');
+      });
+    });
+    c.appendChild(form);
+    var toggle = el('button', 'btn ghost small', 'لسه معندكش حساب؟ اعمل حساب برقم الموبايل');
+    toggle.type = 'button'; toggle.style.marginTop = '14px';
+    toggle.addEventListener('click', function () {
+      mode = mode === 'login' ? 'register' : 'login';
+      nameLabel.hidden = mode === 'login';
+      submit.textContent = mode === 'login' ? 'تسجيل الدخول' : 'إنشاء الحساب';
+      passInput.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+      toggle.textContent = mode === 'login'
+        ? 'لسه معندكش حساب؟ اعمل حساب برقم الموبايل' : 'عندك حساب؟ سجل دخولك';
+    });
+    c.appendChild(toggle);
     host.appendChild(c);
     renderFavorites(host);
   }
