@@ -187,6 +187,7 @@
       if (b.dataset.tab === 'customers') loadCustomers();
       if (b.dataset.tab === 'reports') renderReports();
       if (b.dataset.tab === 'stats') loadStats();
+      if (b.dataset.tab === 'settings') loadReviewsAdmin();
       if (b.dataset.tab === 'admins') {
         renderAdmins();
         if (isCloudAdmin()) cloud.admin.getAdmins().then(renderAdmins).catch(function () {});
@@ -723,13 +724,92 @@
   document.getElementById('customerSearch').addEventListener('input', renderCustomers);
 
 
-  var statsEvents = [], onlineNow = [], unwatchPresence = null;
+  var statsEvents = [], onlineNow = [], unwatchPresence = null, unwatchAnalytics = null;
+  var PAGE_AR = {'index.html':'الصفحة الرئيسية','perfumes.html':'العطور','watches.html':'الساعات',
+    'glasses.html':'النظارات','wallets.html':'المحافظ','perfume-guide.html':'دليل العطور',
+    'account.html':'حسابي وطلباتي','contact.html':'تواصل معنا','admin.html':'لوحة التحكم'};
+  var ACTION_AR = {pageview:'دخل صفحة',product_view:'شاف منتج',add_to_cart:'ضاف للسلة',
+    checkout_start:'بدأ طلب',order:'أكد طلب',login:'سجل دخول'};
+  function pageAr(e) { return e.pageTitle || PAGE_AR[e.page] || e.page || ''; }
+  function personAr(e) {
+    if (e.personName && e.personName !== 'زائر') return e.personName;
+    if (e.uid) {
+      var c = customers.find(function (x) { return x.uid === e.uid; });
+      if (c && c.name) return c.name;
+      return 'عميل مسجل';
+    }
+    return 'زائر';
+  }
+  function personMeta(e) {
+    var bits = [];
+    var phone = e.personPhone || '';
+    if (!phone && e.uid) { var c = customers.find(function (x){return x.uid===e.uid;}); if (c) phone = c.phone || ''; }
+    if (phone) bits.push(phone);
+    if (e.device) bits.push(e.device);
+    if (e.sourceLabel || e.source) bits.push('من ' + (e.sourceLabel || e.source));
+    return bits.join(' · ');
+  }
+  function fmtTime(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    return d.toLocaleDateString('ar-EG') + ' ' + d.toLocaleTimeString('ar-EG', {hour:'2-digit',minute:'2-digit'});
+  }
   function loadStats() {
     renderStatsTab();
-    if (isCloudAdmin()) cloud.admin.listAnalytics().then(function (list) {
-      statsEvents = list; renderStatsTab();
-    }).catch(function () {});
+    if (isCloudAdmin()) {
+      cloud.admin.listCustomers().then(function (list) { customers = list; renderStatsTab(); }).catch(function () {});
+      if (!unwatchAnalytics && cloud.admin.watchAnalytics) {
+        unwatchAnalytics = cloud.admin.watchAnalytics(function (list) {
+          statsEvents = list;
+          if (!document.getElementById('tab-stats').hidden) renderStatsTab();
+        });
+      } else {
+        cloud.admin.listAnalytics().then(function (list) { statsEvents = list; renderStatsTab(); }).catch(function () {});
+      }
+    }
   }
+  function renderActivity() {
+    var onlineHost = document.getElementById('onlineList');
+    if (onlineHost) {
+      onlineHost.textContent = '';
+      if (!onlineNow.length) onlineHost.appendChild(el('p', null, 'مفيش حد موجود في الموقع دلوقتي.'));
+      onlineNow.forEach(function (o) {
+        var row = el('div', 'activity-row online');
+        row.appendChild(el('strong', null, personAr(o)));
+        row.appendChild(el('span', null, 'موجود دلوقتي في: ' + pageAr(o)));
+        row.appendChild(el('small', null, personMeta(o)));
+        onlineHost.appendChild(row);
+      });
+    }
+    var feed = document.getElementById('activityFeed');
+    if (!feed) return;
+    var q = (document.getElementById('activitySearch') || {}).value || '';
+    var f = (document.getElementById('activityFilter') || {}).value || 'all';
+    feed.textContent = '';
+    var rows = statsEvents.filter(function (e) {
+      if (f !== 'all' && e.type !== f) return false;
+      if (!q) return true;
+      var hay = [personAr(e), e.personPhone, pageAr(e), e.productName, ACTION_AR[e.type], e.orderId].join(' ');
+      return hay.indexOf(q) !== -1;
+    }).slice(0, 200);
+    if (!rows.length) { feed.appendChild(el('p', null, 'لسه مفيش نشاط مطابق.')); return; }
+    rows.forEach(function (e) {
+      var row = el('div', 'activity-row');
+      var what = (ACTION_AR[e.type] || e.type) +
+        (e.productName ? ': ' + e.productName : '') +
+        (e.type === 'pageview' || e.type === 'checkout_start' ? ': ' + pageAr(e) : '') +
+        (e.orderId ? ' رقم ' + e.orderId : '');
+      row.appendChild(el('strong', null, personAr(e)));
+      row.appendChild(el('span', null, what));
+      row.appendChild(el('small', null, [fmtTime(e.createdAt), personMeta(e), pageAr(e)].filter(Boolean).join(' · ')));
+      feed.appendChild(row);
+    });
+  }
+  ['activitySearch','activityFilter'].forEach(function (id) {
+    var n = document.getElementById(id);
+    if (n) n.addEventListener('input', renderActivity);
+    if (n) n.addEventListener('change', renderActivity);
+  });
   function topList(hostId, counts) {
     var host = document.getElementById(hostId); host.textContent = '';
     var rows = Object.keys(counts).map(function (k) { return { k: k, n: counts[k] }; })
@@ -762,7 +842,7 @@
     });
     var pages = {}, prods = {}, sources = {};
     pv.forEach(function (e) {
-      pages[e.page] = (pages[e.page] || 0) + 1;
+      pages[pageAr(e)] = (pages[pageAr(e)] || 0) + 1;
       sources[e.source || 'direct'] = (sources[e.source || 'direct'] || 0) + 1;
     });
     statsEvents.filter(function (e) { return e.type === 'product_view'; })
@@ -772,10 +852,42 @@
     [['زيارة', pv.length],
      ['شاف منتج', statsEvents.filter(function (e) { return e.type === 'product_view'; }).length],
      ['ضاف للسلة', statsEvents.filter(function (e) { return e.type === 'add_to_cart'; }).length],
-     ['طلب', statsEvents.filter(function (e) { return e.type === 'order'; }).length]
+     ['بدأ طلب', statsEvents.filter(function (e) { return e.type === 'checkout_start'; }).length],
+     ['أكد طلب', statsEvents.filter(function (e) { return e.type === 'order'; }).length]
     ].forEach(function (r) { funnel[r[0]] = r[1]; });
     topList('statsFunnel', funnel);
+    renderActivity();
   }
+
+  // ---------- آراء العملاء ----------
+  function loadReviewsAdmin() {
+    var host = document.getElementById('reviewsAdminList');
+    if (!host || !isCloudAdmin()) return;
+    cloud.admin.listReviews().then(function (list) {
+      host.textContent = '';
+      if (!list.length) { host.appendChild(el('p', null, 'لسه مفيش آراء منشورة.')); return; }
+      list.forEach(function (r) {
+        var row = el('div', 'activity-row');
+        row.appendChild(el('strong', null, (r.name || '') + ' — ' + (r.stars || 5) + ' نجوم'));
+        row.appendChild(el('span', null, r.text || ''));
+        var del = el('button', 'btn ghost small danger', 'حذف الرأي'); del.type = 'button';
+        del.addEventListener('click', function () {
+          cloud.admin.deleteReview(r.id).then(loadReviewsAdmin).catch(function () { toast('الحذف مكملش'); });
+        });
+        row.appendChild(del); host.appendChild(row);
+      });
+    }).catch(function () {});
+  }
+  var reviewForm = document.getElementById('reviewForm');
+  if (reviewForm) reviewForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!isCloudAdmin()) return;
+    var fd = new FormData(reviewForm);
+    cloud.admin.saveReview({ name: fd.get('name'), stars: +fd.get('stars') || 5,
+      text: fd.get('text'), approved: true, createdAt: new Date().toISOString() })
+      .then(function () { reviewForm.reset(); loadReviewsAdmin(); toast('اتنشر رأي العميل'); })
+      .catch(function () { toast('نشر الرأي مكملش'); });
+  });
 
   // ---------- التقارير ----------
   function orderRevenue(o) {
@@ -952,6 +1064,7 @@
   function stopAdminData() {
     if (unwatchOrders) { unwatchOrders(); unwatchOrders = null; }
     if (unwatchPresence) { unwatchPresence(); unwatchPresence = null; }
+    if (unwatchAnalytics) { unwatchAnalytics(); unwatchAnalytics = null; }
     adminDataStarted = false;
     seenOrderIds = null;
   }
