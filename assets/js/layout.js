@@ -181,8 +181,9 @@
         '</ul></div>' +
         '<div><h4>تواصل معنا</h4><ul>' +
           '<li><a href="tel:+201093159368">01093159368</a></li>' +
-          '<li>ميت سلسيل، ميدان المحطة، خلف قهوة السعيد حمزة</li>' +
+          '<li><a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('ميت سلسيل ميدان المحطة خلف قهوة السعيد حمزة') + '" target="_blank" rel="noopener">ميت سلسيل، ميدان المحطة، خلف قهوة السعيد حمزة — افتح الخريطة</a></li>' +
           '<li>يوميًا من 3 عصرًا إلى 12 مساءً</li>' +
+          '<li><button class="footer-link-btn" id="policyBtn" type="button">سياسة الاستبدال والاسترجاع</button></li>' +
         '</ul></div>' +
       '</div>' +
       '<div class="footer-bottom"><span id="policyFooter"></span><span>مَزيج © <span id="yearNow"></span></span></div>' +
@@ -193,6 +194,19 @@
   footerHost.querySelector('#policyFooter').textContent =
     'سياسة الاستبدال والاسترجاع: ' + settings.policyText;
   footerHost.querySelector('#yearNow').textContent = new Date().getFullYear();
+  footerHost.querySelector('#policyBtn').addEventListener('click', function () {
+    var m = document.getElementById('productModal'), box = document.getElementById('modalBox');
+    if (!m || !box) return;
+    box.textContent = '';
+    var x = el('button', 'close-x'); x.type = 'button'; x.setAttribute('aria-label', 'إغلاق');
+    x.appendChild(icon('ri-close-line'));
+    x.addEventListener('click', function () { m.classList.remove('open'); document.body.style.overflow = ''; });
+    box.appendChild(x);
+    box.appendChild(el('h3', null, 'سياسة الاستبدال والاسترجاع'));
+    box.appendChild(el('p', null, settings.policyText));
+    box.appendChild(el('p', null, 'الديبوزيت بقيمة الشحن فقط لتأكيد الطلب، وللطلبات فوق 3000 جنيه الديبوزيت 20% من مبلغ الطلب والشحن مجاني.'));
+    m.classList.add('open'); document.body.style.overflow = 'hidden';
+  });
 
   // درج السلة + مودال + توست
   var overlays = el('div');
@@ -202,7 +216,20 @@
       '<aside class="panel-cart">' +
         '<button class="close-x" type="button" data-close-cart aria-label="إغلاق السلة"><i class="ri-close-line" aria-hidden="true"></i></button>' +
         '<h2>سلة التسوق</h2><div class="sub">راجع طلبك وأكمل بياناتك، وطلبك هيتسجل عندنا على طول.</div>' +
-        '<div id="cartItems"></div>' +
+        '<div id="freeShipProgress"></div><div id="cartItems"></div>' +
+        '<div class="guest-choice" id="guestChoice" hidden>' +
+          '<h3>قبل تأكيد الطلب</h3><p>تقدر تكمل كضيف على طول، أو تعمل حساب وتكمل طلبك عشان تتابع حالته من حسابك.</p>' +
+          '<button class="btn" type="button" id="guestContinueBtn">كمّل الطلب كضيف</button>' +
+          '<button class="btn ghost" type="button" id="guestRegisterBtn">اعمل حساب وكمّل الطلب</button>' +
+          '<div class="guest-auth" id="guestAuth" hidden>' +
+            '<button class="btn small" type="button" id="guestGoogleBtn">التسجيل بحساب جوجل</button>' +
+            '<div class="guest-auth-grid">' +
+            '<label class="field">الاسم الرباعي<input type="text" id="guestAuthName" autocomplete="name"></label>' +
+            '<label class="field">رقم الموبايل أو الجيميل<input type="text" id="guestAuthId" autocomplete="username" placeholder="01xxxxxxxxx أو name@mail.com"></label>' +
+            '<label class="field">كلمة السر<input type="password" id="guestAuthPass" autocomplete="new-password"></label></div>' +
+            '<button class="btn small" type="button" id="guestAuthSubmit">إنشاء الحساب ومتابعة الطلب</button>' +
+            '<p class="coupon-msg" id="guestAuthMsg" role="status"></p>' +
+          '</div></div>' +
         '<div class="cart-empty" id="cartEmpty"><i class="ri-shopping-bag-line" aria-hidden="true"></i>' +
           'سلتك فارغة.<br><a href="perfumes.html" style="color:var(--gold2);font-weight:800">ابدأ التسوق</a></div>' +
         '<div id="checkoutArea" hidden>' +
@@ -284,6 +311,7 @@
     toast('اتضاف للسلة: ' + item.name);
   }
   function openCart() {
+    if (cart.length) document.dispatchEvent(new CustomEvent('mazij:checkout-start'));
     drawer.classList.add('open');
     document.body.style.overflow = 'hidden';
     renderCart();
@@ -304,6 +332,7 @@
     done.hidden = !orderJustPlaced;
     overlays.querySelector('#cartEmpty').hidden = cart.length > 0 || orderJustPlaced;
     overlays.querySelector('#checkoutArea').hidden = cart.length === 0;
+    if (!cart.length) overlays.querySelector('#freeShipProgress').textContent = '';
     cart.forEach(function (c, idx) {
       var row = el('div', 'cart-item');
       var img = el('img'); img.src = MazijImg(c.image); img.alt = ''; row.appendChild(img);
@@ -357,6 +386,15 @@
           'أضف ' + money(settings.freeAbove + 1 - t.net) + ' ويصبح الشحن مجانيًا.';
       }
       totals.appendChild(el('p', 'tnote', note));
+      var prog = overlays.querySelector('#freeShipProgress');
+      prog.textContent = '';
+      var pct = Math.min(100, Math.round(t.net / (settings.freeAbove + 1) * 100));
+      var box = el('div', 'free-ship');
+      box.appendChild(el('p', null, t.freeShipping ? 'مبروك، الشحن مجاني لطلبك' :
+        'فاضل لك ' + money(settings.freeAbove + 1 - t.net) + ' ويبقى الشحن مجاني'));
+      var bar = el('div', 'free-ship-bar'); var fill = el('span');
+      fill.style.width = pct + '%'; bar.appendChild(fill); box.appendChild(bar);
+      prog.appendChild(box);
       overlays.querySelector('#depositLegend').textContent =
         'دفع الديبوزيت (' + money(t.deposit) + ') على ' + window.MAZIJ_CONFIG.depositNumber;
     }
@@ -413,9 +451,63 @@
   });
 
   // إتمام الطلب وتسجيله في الداتا بيز
+  var guestChoiceDone = false;
+  overlays.querySelector('#guestContinueBtn').addEventListener('click', function () {
+    guestChoiceDone = true;
+    overlays.querySelector('#guestChoice').hidden = true;
+    overlays.querySelector('#checkoutForm').requestSubmit();
+  });
+  overlays.querySelector('#guestRegisterBtn').addEventListener('click', function () {
+    var authBox = overlays.querySelector('#guestAuth');
+    authBox.hidden = false;
+    var form = overlays.querySelector('#checkoutForm');
+    var n = form.querySelector('[name="name"]').value, ph = form.querySelector('[name="phone"]').value;
+    if (n) overlays.querySelector('#guestAuthName').value = n;
+    if (ph) overlays.querySelector('#guestAuthId').value = ph;
+    authBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+  function guestAuthDone() {
+    guestChoiceDone = true;
+    overlays.querySelector('#guestChoice').hidden = true;
+    toast('تم إنشاء حسابك، كمّل تأكيد طلبك');
+    overlays.querySelector('#submitOrderBtn').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  overlays.querySelector('#guestGoogleBtn').addEventListener('click', function () {
+    if (!window.MazijCloud) return;
+    MazijCloud.signIn().then(guestAuthDone).catch(function () {
+      overlays.querySelector('#guestAuthMsg').textContent = 'تسجيل جوجل مكملش، جرّب برقم الموبايل أو الجيميل.';
+    });
+  });
+  overlays.querySelector('#guestAuthSubmit').addEventListener('click', function () {
+    var name = overlays.querySelector('#guestAuthName').value.trim();
+    var idv = overlays.querySelector('#guestAuthId').value.trim();
+    var pass = overlays.querySelector('#guestAuthPass').value;
+    var msg = overlays.querySelector('#guestAuthMsg');
+    if (!MazijStore.validFullName(name)) { msg.textContent = 'اكتب اسمك الحقيقي الرباعي بالكامل.'; return; }
+    if (pass.length < 6) { msg.textContent = 'كلمة السر لازم تبقى 6 حروف أو أرقام على الأقل.'; return; }
+    var isEmail = idv.indexOf('@') !== -1;
+    var phone = idv.replace(/[\s-]/g, '');
+    if (!isEmail && !/^01[0-9]{9}$/.test(phone)) { msg.textContent = 'اكتب رقم موبايل مصري صحيح أو جيميل صحيح.'; return; }
+    msg.textContent = 'بنعمل حسابك…';
+    var p = isEmail ? MazijCloud.registerEmail(name, idv, pass) : MazijCloud.registerPhone(name, phone, pass);
+    p.then(guestAuthDone).catch(function (err) {
+      var code = (err && err.code) || '';
+      if (code.indexOf('email-already-in-use') !== -1) {
+        msg.textContent = 'الحساب ده موجود، بنسجل دخولك…';
+        var q = isEmail ? MazijCloud.signInEmail(idv, pass) : MazijCloud.signInPhone(phone, pass);
+        q.then(guestAuthDone).catch(function () { msg.textContent = 'كلمة السر مش صحيحة للحساب الموجود.'; });
+      } else msg.textContent = 'إنشاء الحساب مكملش، راجع البيانات وحاول تاني.';
+    });
+  });
   overlays.querySelector('#checkoutForm').addEventListener('submit', function (e) {
     e.preventDefault();
     if (!cart.length) return;
+    if (!guestChoiceDone && !(window.MazijCloud && MazijCloud.user())) {
+      var gc = overlays.querySelector('#guestChoice');
+      gc.hidden = false;
+      gc.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     var form = e.target;
     var fd = new FormData(form);
     if (!MazijStore.validFullName(fd.get('name'))) {
@@ -497,7 +589,7 @@
       toast((err && err.message) || 'حصلت مشكلة، حاول تاني');
     }
     if (window.MazijCloud && MazijCloud.configured) {
-      MazijCloud.ready.then(function () { return MazijCloud.placeOrder(order); }).then(function () { document.dispatchEvent(new CustomEvent('mazij:order-placed', { detail: { id: order.id } })); })
+      MazijCloud.ready.then(function () { return MazijCloud.placeOrder(order); }).then(function () { document.dispatchEvent(new CustomEvent('mazij:order-placed', { detail: { id: order.id, name: order.customer.name, phone: order.customer.phone } })); })
         .then(done).catch(fail);
     } else {
       MazijStore.addOrder(order);
@@ -864,7 +956,9 @@
     }
     if (btn) btn.addEventListener('click', function () {
       video.muted = !video.muted;
-      btn.textContent = video.muted ? 'تشغيل الصوت' : 'كتم الصوت';
+      btn.innerHTML = '<i class="' + (video.muted ? 'ri-volume-mute-line' : 'ri-volume-up-line') + '" aria-hidden="true"></i>';
+      btn.setAttribute('aria-label', video.muted ? 'تشغيل الصوت' : 'كتم الصوت');
+      btn.title = video.muted ? 'تشغيل الصوت' : 'كتم الصوت';
       btn.setAttribute('aria-pressed', video.muted ? 'false' : 'true');
       if (!video.muted) { var p = video.play(); if (p && p.catch) p.catch(function () {}); }
     });

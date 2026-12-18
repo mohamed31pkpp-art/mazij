@@ -985,3 +985,29 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
   .guide-faq details{padding:4px 18px}
   .guide-cta-row .btn{width:100%;justify-content:center}
 }
+
+/* نشاط مفصّل + تحسينات تحويل */
+.sound-btn{width:40px;height:40px;padding:0;border-radius:50%;font-size:1.05rem;display:grid;place-items:center;opacity:.85}
+.quick-chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:0 0 22px}
+.quick-chips a{border:1px solid var(--line);border-radius:999px;padding:7px 14px;color:var(--gold2);font-weight:800;font-size:.9rem}
+.quick-chips a:hover{border-color:var(--gold)}
+.empty-note{color:var(--muted);text-align:center;padding:18px}
+.free-ship{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px}
+.free-ship p{margin:0 0 8px;font-weight:800;color:var(--gold2)}
+.free-ship-bar{height:9px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden}
+.free-ship-bar span{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--gold2));border-radius:999px;transition:width .4s}
+.guest-choice{border:1px solid var(--gold);border-radius:16px;padding:16px;margin:14px 0;display:grid;gap:10px}
+.guest-choice[hidden]{display:none}
+.guest-choice h3{margin:0}.guest-choice p{margin:0;color:var(--muted)}
+.guest-auth{display:grid;gap:10px}.guest-auth[hidden]{display:none}
+.guest-auth-grid{display:grid;gap:8px}
+.footer-link-btn{background:none;border:0;color:inherit;font:inherit;padding:0;cursor:pointer;text-decoration:underline}
+.reviews-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.review-card{border:1px solid var(--line);border-radius:16px;padding:18px;background:rgba(255,255,255,.02)}
+.review-stars{color:var(--gold2);letter-spacing:2px}
+.activity-tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.activity-tools input,.activity-tools select{flex:1;min-width:180px;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit}
+.activity-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:8px}
+.activity-row small{color:var(--muted);margin-inline-start:auto}
+.activity-row.online{border-color:var(--gold)}
+@media(max-width:760px){.reviews-grid{grid-template-columns:1fr}.activity-row small{margin-inline-start:0;width:100%}}
