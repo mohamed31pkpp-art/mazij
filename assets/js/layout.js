@@ -45,7 +45,7 @@
   var page = document.body.dataset.page || '';
   var headerHost = el('div');
   headerHost.innerHTML =
-    '<div class="topbar">التوصيل داخل ميت سلسيل 10 جنيهات، وداخل الدقهلية 60 جنيهًا، وخارج الدقهلية 120 جنيهًا — والشحن مجاني للطلبات فوق 3000 جنيه</div>' +
+    '<div class="topbar">بمناسبة افتتاح الموقع: خصم 10% بكوبون MAZIJ10 — التوصيل داخل ميت سلسيل 10 جنيهات، وداخل الدقهلية 60، وخارجها 120، ومجاني فوق 3000 جنيه</div>' +
     '<header class="site"><div class="wrap header-in">' +
       '<button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="فتح القائمة الرئيسية" aria-haspopup="dialog">' +
         '<span></span><span></span><span></span>' +

@@ -1,7 +1,7 @@
 // طبقة البيانات — منفصلة عن DOM. تعمل محليًا، وجاهزة للربط بـFirebase من config.js
 (function () {
   var K = { products: 'mazij_products_v1', sections: 'mazij_sections_v1', settings: 'mazij_settings_v1', orders: 'mazij_orders_v1', cart: 'mazij_cart_v1' };
-  var DEFAULT_SETTINGS = { shipping: 120, shippingMitSalsil: 10, shippingDakahlia: 60, shippingOutside: 120, freeAbove: 3000, depositNormal: 120, depositPercent: 20, offerText: '',
+  var DEFAULT_SETTINGS = { shipping: 120, shippingMitSalsil: 10, shippingDakahlia: 60, shippingOutside: 120, freeAbove: 3000, depositNormal: 120, depositPercent: 20, offerText: 'بمناسبة افتتاح موقع مَزيج: خصم 10% على طلبك بكوبون MAZIJ10',
     policyText: 'الاستبدال والاسترجاع خلال 24 ساعة من استلام الأوردر بالتواصل معنا، ولو عدّت المدة ولم يتواصل العميل فلا استرجاع ولا استبدال.' };
   function read(key, fallback) {
     try { var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
