@@ -7,7 +7,7 @@
     window.__mazijCatalogWaited = true;
     MazijCloud.productsReady.then(function () {
       var script = document.createElement('script');
-      script.src = 'assets/js/catalog.js?v=20261218d';
+      script.src = 'assets/js/catalog.js?v=20261218z2';
       document.body.appendChild(script);
     });
     return;
@@ -87,9 +87,16 @@
     ph.appendChild(el('span', 'discount-badge', 'خصم 10%'));
     ph.appendChild(favButton(p));
     var img = el('img'); img.src = MazijImg(BOTTLES['100']); img.alt = p.name; img.loading = 'lazy';
+    img.style.cursor = 'pointer';
+    img.title = 'تفاصيل ومكونات ' + p.name;
+    img.addEventListener('click', function () { UI.openProductModal(p); });
     ph.appendChild(img); card.appendChild(ph);
     var body = el('div', 'body');
-    body.appendChild(el('h3', null, p.name));
+    var title = el('h3', null, p.name);
+    title.style.cursor = 'pointer';
+    title.title = 'تفاصيل ومكونات ' + p.name;
+    title.addEventListener('click', function () { UI.openProductModal(p); });
+    body.appendChild(title);
     var price = el('div', 'price');
     body.appendChild(price);
     var select = el('select', 'size-select');
@@ -115,7 +122,12 @@
       UI.addToCart({ id: p.id + '-' + v.key, productId: p.id, name: p.name, variant: v.label,
         price: variantPrice(p, v), image: variantImage(v) });
     });
+    var details = el('button', 'btn small details', 'التفاصيل والمكونات');
+    details.type = 'button';
+    details.setAttribute('aria-label', 'تفاصيل ومكونات ' + p.name);
+    details.addEventListener('click', function () { UI.openProductModal(p); });
     actions.appendChild(add);
+    actions.appendChild(details);
     body.appendChild(actions);
     card.appendChild(body);
     refresh();
