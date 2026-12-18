@@ -37,16 +37,85 @@
     try { localStorage.setItem('mazij_favorites_v1', JSON.stringify(ids)); } catch (e) {}
   }
 
+  // الأدمنز: الأدمن الرئيسي ثابت في config.js (adminEmail) ومايتشالش،
+  // وباقي الأدمنز في Firestore settings/admins ويديرهم الرئيسي بس.
+  var admins = { adminEmails: [], adminPhones: [], adminPhoneEmails: [], adminUids: [] };
+  var adminsWatch = null;
+  function mainAdminEmail() {
+    return String((window.MAZIJ_CONFIG || {}).adminEmail || '').trim().toLowerCase();
+  }
+  function normEmail(v) { return String(v || '').trim().toLowerCase(); }
+  function normPhone(v) {
+    var d = String(v || '').replace(/[^0-9]/g, '');
+    if (d.length === 12 && d.indexOf('20') === 0) d = '0' + d.slice(2);
+    return d;
+  }
+  function syntheticPhone(email) {
+    var m = /^([0-9]+)@customers\.mazij-store\.app$/.exec(normEmail(email));
+    return m ? m[1] : '';
+  }
+  function cleanAdmins(data) {
+    data = data || {};
+    function list(v, fn) {
+      var out = [];
+      (Array.isArray(v) ? v : []).forEach(function (x) {
+        var y = fn(x);
+        if (y && out.indexOf(y) === -1) out.push(y);
+      });
+      return out;
+    }
+    var emails = list(data.adminEmails, normEmail)
+      .filter(function (e) { return e !== mainAdminEmail(); });
+    var phones = list(data.adminPhones, normPhone)
+      .filter(function (ph) { return /^01[0-9]{9}$/.test(ph); });
+    return {
+      adminEmails: emails,
+      adminPhones: phones,
+      // نسخة الإيميلات الداخلية من الأرقام عشان قواعد Firestore تقارن مباشرة
+      adminPhoneEmails: phones.map(function (ph) { return ph + '@customers.mazij-store.app'; }),
+      adminUids: list(data.adminUids, function (x) { return String(x || '').trim(); })
+    };
+  }
+  function refreshAdmins() {
+    if (!db || !user) { admins = cleanAdmins(null); return Promise.resolve(admins); }
+    return F.getDoc(F.doc(db, 'settings', 'admins')).then(function (snap) {
+      admins = cleanAdmins(snap.exists() ? snap.data() : null);
+      return admins;
+    }).catch(function () { return admins; });
+  }
+  function watchAdmins() {
+    if (!db || !user || adminsWatch) return;
+    // تحديث حي: إضافة/إزالة أدمن تنعكس على البوابة دون إعادة تحميل
+    adminsWatch = F.onSnapshot(F.doc(db, 'settings', 'admins'), function (snap) {
+      admins = cleanAdmins(snap.exists() ? snap.data() : null);
+      emit();
+    }, function () { adminsWatch = null; });
+  }
+
   var api = {
     configured: configured,
     ready: ready,
     productsReady: productsReady,
     user: function () { return user; },
     profile: function () { return profile; },
-    isAdmin: function () {
-      return Boolean(user && user.email &&
-        user.email.toLowerCase() === String(window.MAZIJ_CONFIG.adminEmail || '').toLowerCase());
+    isMainAdmin: function () {
+      return Boolean(user && normEmail(user.email) &&
+        normEmail(user.email) === mainAdminEmail());
     },
+    isAdmin: function () {
+      if (!user) return false;
+      if (api.isMainAdmin()) return true;
+      var email = normEmail(user.email);
+      var phone = syntheticPhone(email);
+      return admins.adminUids.indexOf(user.uid) !== -1
+        || (email && admins.adminEmails.indexOf(email) !== -1)
+        || (email && admins.adminPhoneEmails.indexOf(email) !== -1)
+        || (phone && admins.adminPhones.indexOf(phone) !== -1);
+    },
+    admins: function () { return cleanAdmins(admins); },
+    mainAdminEmail: mainAdminEmail,
+    normPhone: normPhone,
+    syntheticPhone: syntheticPhone,
     onAuth: function (fn) { listeners.push(fn); if (auth) fn(user, profile); },
     signIn: function () {
       if (!auth) return Promise.reject(new Error('not-configured'));
@@ -84,6 +153,20 @@
     signInEmail: function (email, password) {
       if (!auth) return Promise.reject(new Error('not-configured'));
       return F.signInWithEmailAndPassword(auth, email, password);
+    },
+    // دخول الإدارة برقم الموبايل/الإيميل وكلمة سر (نفس حسابات العملاء الداخلية؛
+    // الصلاحية نفسها من قائمة الأدمنز، مش من مجرد وجود الحساب)
+    adminSignInPhone: function (phone, password) {
+      return api.signInPhone(normPhone(phone), password);
+    },
+    adminRegisterPhone: function (name, phone, password) {
+      return api.registerPhone(name || '', normPhone(phone), password);
+    },
+    adminSignInEmail: function (email, password) {
+      return api.signInEmail(normEmail(email), password);
+    },
+    adminRegisterEmail: function (name, email, password) {
+      return api.registerEmail(name || '', normEmail(email), password);
     },
     deleteMyOrder: function (order) {
       if (!user || !db) return Promise.reject(new Error('not-signed-in'));
@@ -281,6 +364,21 @@
       saveSettings: function (s) {
         return F.setDoc(F.doc(db, 'settings', 'store'), s, { merge: true });
       },
+      getAdmins: function () { return refreshAdmins(); },
+      // حفظ قائمة الأدمنز كاملة (بدون merge عشان الإزالة تشتغل).
+      // القواعد تسمح للأدمن الرئيسي بس؛ هنا كمان بنتحقق قبل الإرسال.
+      saveAdmins: function (list) {
+        if (!api.isMainAdmin()) return Promise.reject(new Error('main-admin-only'));
+        var cleanList = cleanAdmins(list);
+        return F.setDoc(F.doc(db, 'settings', 'admins'), Object.assign({}, cleanList, {
+          updatedAt: new Date().toISOString(),
+          updatedBy: normEmail(user.email)
+        })).then(function () {
+          admins = cleanList;
+          emit();
+          return admins;
+        });
+      },
       seedProducts: function (products, sections, settings) {
         var chunks = [];
         for (var i = 0; i < products.length; i += 100) chunks.push(products.slice(i, i + 100));
@@ -365,7 +463,18 @@
     F.onAuthStateChanged(auth, function (u) {
       user = u;
       if (profileWatch) { profileWatch(); profileWatch = null; }
-      if (!u) { profile = null; emit(); resolveReady(null); return; }
+      if (!u) {
+        profile = null;
+        admins = cleanAdmins(null);
+        if (adminsWatch) { adminsWatch(); adminsWatch = null; }
+        emit(); resolveReady(null); return;
+      }
+      // قائمة الأدمنز تتحمّل قبل إعلان حالة الدخول عشان البوابة ما تومضش
+      // «مش أدمن» لأدمن مضاف، وبعدها متابعة حية لأي تغيير في القائمة
+      var adminsReady = refreshAdmins().then(function () { watchAdmins(); });
+      function finishAuth() {
+        adminsReady.then(function () { emit(); resolveReady(user); });
+      }
       var ref = F.doc(db, 'users', u.uid);
       F.getDoc(ref).then(function (snap) {
         if (snap.exists() && snap.data().deleted) {
@@ -407,8 +516,8 @@
             document.dispatchEvent(new CustomEvent('mazij:orders-claimed'));
           });
         }
-        emit(); resolveReady(user);
-      }).catch(function () { emit(); resolveReady(user); });
+        finishAuth();
+      }).catch(function () { finishAuth(); });
     });
   }).catch(function () { resolveReady(null); resolveProducts(false); });
 })();
