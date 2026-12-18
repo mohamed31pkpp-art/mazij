@@ -83,6 +83,7 @@
     var card = el('article', 'card' + (p.available ? '' : ' out'));
     var ph = el('div', 'ph');
     if (tag) ph.appendChild(el('span', 'tag', tag));
+    ph.appendChild(el('span', 'discount-badge', 'خصم 10%'));
     ph.appendChild(favButton(p));
     var img = el('img'); img.src = MazijImg(BOTTLES['100']); img.alt = p.name; img.loading = 'lazy';
     ph.appendChild(img); card.appendChild(ph);
@@ -124,6 +125,7 @@
     var card = el('article', 'card' + (p.available ? '' : ' out'));
     var ph = el('div', 'ph');
     if (tag) ph.appendChild(el('span', 'tag', tag));
+    ph.appendChild(el('span', 'discount-badge', 'خصم 10%'));
     ph.appendChild(favButton(p));
     var img = el('img');
     img.src = MazijImg((p.images && p.images[0]) || BOTTLES['100']);
