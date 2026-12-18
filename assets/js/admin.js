@@ -498,8 +498,18 @@
   // ---------- رفع المنتجات للداتا بيز + مزامنة حية ----------
   document.getElementById('seedBtn').addEventListener('click', function () {
     if (!isCloudAdmin()) return;
-    if (!confirm('رفع كل المنتجات والسكاشن والإعدادات الحالية للداتا بيز؟')) return;
-    var btn = this; btn.disabled = true; btn.textContent = 'بنرفع…';
+    var btn = this;
+    if (!btn.dataset.armed) {
+      btn.dataset.armed = '1';
+      btn.textContent = 'اضغط تاني لتأكيد الرفع';
+      setTimeout(function () {
+        delete btn.dataset.armed;
+        btn.textContent = 'رفع المنتجات الحالية للداتا بيز';
+      }, 5000);
+      return;
+    }
+    delete btn.dataset.armed;
+    btn.disabled = true; btn.textContent = 'بنرفع…';
     var list = products.map(function (p, i) { return Object.assign({ sort: i }, p); });
     cloud.admin.seedProducts(list, sections, settings).then(function () {
       btn.disabled = false; btn.textContent = 'رفع المنتجات الحالية للداتا بيز';
