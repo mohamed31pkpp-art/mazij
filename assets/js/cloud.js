@@ -17,6 +17,15 @@
     try { return JSON.parse(localStorage.getItem('mazij_favorites_v1') || '[]'); }
     catch (e) { return []; }
   }
+  function clean(v) {
+    if (Array.isArray(v)) return v.map(clean);
+    if (v && typeof v === 'object') {
+      var o = {};
+      Object.keys(v).forEach(function (k) { if (v[k] !== undefined) o[k] = clean(v[k]); });
+      return o;
+    }
+    return v;
+  }
   function favSave(ids) {
     try { localStorage.setItem('mazij_favorites_v1', JSON.stringify(ids)); } catch (e) {}
   }
@@ -189,7 +198,7 @@
       },
       seedProducts: function (products, sections, settings) {
         var chunks = [];
-        for (var i = 0; i < products.length; i += 400) chunks.push(products.slice(i, i + 400));
+        for (var i = 0; i < products.length; i += 100) chunks.push(products.slice(i, i + 100));
         var chain = Promise.resolve();
         chunks.forEach(function (chunk) {
           chain = chain.then(function () {
@@ -197,14 +206,14 @@
             chunk.forEach(function (p) {
               var copy = Object.assign({}, p);
               if (copy.stock === undefined) copy.stock = null;
-              batch.set(F.doc(db, 'products', p.id), copy, { merge: true });
+              batch.set(F.doc(db, 'products', p.id), clean(copy), { merge: true });
             });
             return batch.commit();
           });
         });
         return chain.then(function () {
           return F.setDoc(F.doc(db, 'settings', 'store'),
-            Object.assign({}, settings, { sections: sections }), { merge: true });
+            clean(Object.assign({}, settings, { sections: sections })), { merge: true });
         });
       }
     }
