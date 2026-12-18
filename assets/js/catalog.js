@@ -7,7 +7,7 @@
     window.__mazijCatalogWaited = true;
     MazijCloud.productsReady.then(function () {
       var script = document.createElement('script');
-      script.src = 'assets/js/catalog.js?v=20261218z2';
+      script.src = 'assets/js/catalog.js?v=20261218z3';
       document.body.appendChild(script);
     });
     return;

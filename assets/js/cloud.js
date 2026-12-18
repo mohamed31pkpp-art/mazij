@@ -295,8 +295,53 @@
         }
       });
     },
+    // ---------- إحصائيات وحضور ----------
+    trackEvent: function (ev) {
+      if (!db) return Promise.resolve();
+      ev = clean(ev || {});
+      ev.uid = user ? user.uid : null;
+      ev.createdAt = new Date().toISOString();
+      ev.day = ev.createdAt.slice(0, 10);
+      return F.addDoc(F.collection(db, 'analytics'), ev).catch(function () {});
+    },
+    heartbeat: function (sessionId, page) {
+      if (!db || !sessionId) return Promise.resolve();
+      return F.setDoc(F.doc(db, 'presence', sessionId), {
+        page: page || '', uid: user ? user.uid : null,
+        lastSeen: new Date().toISOString(), ts: Date.now()
+      }, { merge: true }).catch(function () {});
+    },
+    logActivity: function (productId) {
+      if (!db || !user) return Promise.resolve();
+      var patch = { lastVisit: new Date().toISOString() };
+      if (productId) {
+        var viewed = ((profile && profile.viewedProducts) || []).filter(function (x) { return x !== productId; });
+        viewed.unshift(productId);
+        patch.viewedProducts = viewed.slice(0, 20);
+        if (profile) profile.viewedProducts = patch.viewedProducts;
+      }
+      return F.setDoc(F.doc(db, 'users', user.uid), patch, { merge: true }).catch(function () {});
+    },
     // أدوات الداشبورد
     admin: {
+      listAnalytics: function () {
+        var q = F.query(F.collection(db, 'analytics'), F.orderBy('createdAt', 'desc'), F.limit(2000));
+        return F.getDocs(q).then(function (snap) {
+          var list = [];
+          snap.forEach(function (d) { list.push(d.data()); });
+          return list;
+        });
+      },
+      watchPresence: function (fn) {
+        return F.onSnapshot(F.collection(db, 'presence'), function (snap) {
+          var now = Date.now(), online = [];
+          snap.forEach(function (d) {
+            var v = d.data();
+            if (v.ts && now - v.ts < 60000) online.push(v);
+          });
+          fn(online);
+        }, function () { fn([]); });
+      },
       listOrders: function () {
         var q = F.query(F.collection(db, 'orders'), F.orderBy('createdAt', 'desc'), F.limit(500));
         return F.getDocs(q).then(function (snap) {
