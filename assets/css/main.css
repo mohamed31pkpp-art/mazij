@@ -10,12 +10,12 @@
   --header-h:68px;
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
+html{scroll-behavior:smooth;overflow-x:clip}
 body{
   margin:0;background:var(--bg);color:var(--ink);
   font-family:"Cairo","Inter",system-ui,sans-serif;
   font-size:16px;line-height:1.7;-webkit-font-smoothing:antialiased;
-  overflow-x:hidden;
+  overflow-x:clip;
 }
 img{max-width:100%;display:block}
 a{color:inherit;text-decoration:none}
@@ -32,8 +32,9 @@ input,select,textarea{font-family:inherit}
   color:var(--gold2);text-align:center;font-size:.82rem;font-weight:600;
   padding:7px 16px;border-bottom:1px solid var(--line);
 }
+.header-host{display:contents}
 header.site{
-  position:sticky;top:0;z-index:60;
+  position:sticky;top:0;z-index:60;width:100%;
   background:rgba(10,9,8,.92);backdrop-filter:blur(14px);
   border-bottom:1px solid var(--line-soft);
 }
@@ -484,7 +485,7 @@ footer.site{
 .back-top.show{opacity:1;visibility:visible;transform:none}
 .back-top:hover{background:var(--gold);color:#171205}
 .snow-canvas{
-  position:fixed;inset:0;z-index:65;pointer-events:none;
+  position:fixed;inset:0;z-index:55;pointer-events:none;
 }
 
 /* ---------- درج السلة ---------- */
@@ -550,7 +551,7 @@ legend{font-weight:700;font-size:.93rem;color:var(--muted);margin-bottom:9px}
 .modal .box{
   position:relative;background:var(--bg2);border:1px solid var(--line);
   border-radius:22px;width:min(760px,100%);max-height:92dvh;overflow-y:auto;
-  padding:26px;opacity:0;transform:translateY(14px);transition:all .25s;
+  padding:68px 26px 26px;opacity:0;transform:translateY(14px);transition:all .25s;
 }
 .modal.open{visibility:visible}
 .modal.open .scrim{opacity:1}
@@ -569,12 +570,14 @@ legend{font-weight:700;font-size:.93rem;color:var(--muted);margin-bottom:9px}
 
 /* توست */
 .toast{
-  position:fixed;bottom:26px;left:50%;transform:translate(-50%,80px);z-index:120;
+  position:fixed;bottom:26px;left:50%;transform:translate(-50%,16px);z-index:120;
   background:var(--surface2);border:1px solid var(--gold);color:var(--ink);
-  padding:13px 24px;border-radius:999px;font-weight:800;box-shadow:var(--shadow);
-  transition:transform .3s;max-width:calc(100vw - 32px);text-align:center;
+  padding:12px 20px;border-radius:16px;font-weight:800;box-shadow:var(--shadow);
+  transition:transform .25s ease,opacity .25s ease,visibility .25s;
+  width:max-content;max-width:min(92vw,480px);text-align:center;line-height:1.6;
+  opacity:0;visibility:hidden;pointer-events:none;
 }
-.toast.show{transform:translate(-50%,0)}
+.toast.show{transform:translate(-50%,0);opacity:1;visibility:visible}
 
 /* ---------- لوحة التحكم ---------- */
 .admin-head{display:flex;align-items:center;gap:16px;padding:22px 0}
@@ -786,7 +789,7 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
   .totals{padding:14px}
   .radio-row label{padding:8px 13px;font-size:.92rem}
   .modal{padding:10px}
-  .modal .box{padding:16px;border-radius:18px;max-height:94dvh}
+  .modal .box{padding:62px 16px 16px;border-radius:18px;max-height:94dvh}
   .modal-info h3{font-size:1.2rem}
   .thumbs img{width:52px;height:62px}
   .account-wrap{padding:22px 0 44px}
@@ -795,7 +798,7 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
   .order-row{padding:13px}
   .wa-float{width:50px;height:50px;font-size:1.6rem;bottom:16px;inset-inline-start:16px}
   .back-top{width:46px;height:46px;bottom:16px;inset-inline-end:16px}
-  .toast{bottom:78px;font-size:.92rem;padding:11px 18px}
+  .toast{bottom:84px;font-size:.92rem;padding:11px 16px;max-width:calc(100vw - 24px)}
   footer.site{margin-top:64px;padding:44px 0 28px}
   .footer-grid img.logo{width:118px}
   .admin-head{gap:11px;padding:16px 0}
@@ -849,3 +852,13 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
 .view-toggle .chip[aria-pressed="true"]{background:linear-gradient(135deg,#e8c877,#c9a24b);color:#141005;border-color:transparent;font-weight:900}
 .badge.onhand-hint{cursor:pointer;font:inherit}
 .badge.onhand-hint:hover{border-color:var(--gold);color:var(--gold2)}
+
+@media (max-width:560px){
+  .card .discount-badge{top:50px;inset-inline-end:8px;font-size:.7rem;padding:3px 8px}
+  .order-head .btn{flex:1 1 auto}
+  .perfume-stock{min-width:0}
+  .perfume-stock input{width:calc(33.333% - 6px);min-width:64px}
+  .perfume-stock label{flex:1 1 30%}
+  table{min-width:560px}
+  .admin-head .btn{padding:9px 14px}
+}
