@@ -1020,3 +1020,48 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
 .maintenance-box p{color:var(--muted);font-size:1.1rem;margin:0 0 22px}
 
 .pickup-info{border:1px solid var(--gold);border-radius:12px;padding:12px 14px;color:var(--gold2);font-weight:700}
+
+/* ===== إصلاحات 2026-12-18: صوت/سلة/استلام/كروت/أنكور ===== */
+section.block,.group-head,[id]{scroll-margin-top:92px}
+.sound-btn{display:inline-flex;align-items:center;gap:8px}
+.sound-btn svg{flex-shrink:0}
+.delivery-options{display:grid;gap:8px}
+.delivery-option{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line-soft);border-radius:14px;padding:12px 14px;cursor:pointer;font-weight:700}
+.delivery-option input{accent-color:var(--gold);width:20px;height:20px;margin-top:2px;flex-shrink:0}
+.delivery-option small{display:block;color:var(--muted);font-weight:600;margin-top:2px}
+.delivery-option:has(input:checked){border-color:var(--gold);background:rgba(201,162,75,.12)}
+.pickup-option{border-color:rgba(201,162,75,.55)}
+/* سلة مدمجة مريحة */
+.drawer .panel-cart{width:min(400px,100vw);padding:18px 18px 28px}
+.panel-cart h2{font-size:1.2rem}
+.panel-cart .sub{margin-bottom:12px;font-size:.84rem}
+.cart-item{gap:10px;padding:10px 0}
+.cart-item img{width:48px;height:60px;border-radius:8px}
+.cart-item strong{font-size:.92rem;line-height:1.4}
+.cart-item .variant{font-size:.8rem}
+.cart-item .line-price{font-size:.92rem}
+.qty{gap:8px;margin-top:5px;padding:1px 6px}
+.qty button{width:26px;height:26px;font-size:1rem}
+.totals{margin:14px 0;padding:12px 14px}
+.totals .trow{padding:3px 0;font-size:.92rem}
+.checkout{gap:10px}
+.checkout h3{font-size:1rem;margin-top:6px}
+.checkout .field input,.checkout .field select,.checkout .field textarea{padding:10px 12px;min-height:42px}
+.radio-row label{padding:7px 12px;min-height:38px;font-size:.9rem}
+.coupon-row{margin:10px 0 2px}
+.coupon-row input{padding:10px 12px;min-height:42px}
+.activity-actions{margin:10px 0}
+/* كروت: سعر لا يتقص ومساحة متوازنة */
+.card{min-width:0}
+.card .body{min-width:0}
+.card h3{overflow-wrap:anywhere}
+.price{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+.grid>*{min-width:0}
+@media (max-width:560px){
+  .drawer .panel-cart{padding:16px 14px 26px}
+  .cart-item img{width:44px;height:55px}
+  .card .actions{flex-direction:row}
+  .card .actions .btn{flex:1 1 0;width:auto;padding-inline:6px;font-size:.84rem;white-space:normal;line-height:1.35}
+  .price{font-size:.98rem}
+  .discount-badge{font-size:.64rem;padding:2px 6px}
+}
