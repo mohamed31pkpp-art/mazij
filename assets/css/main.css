@@ -568,6 +568,47 @@ legend{font-weight:700;font-size:.93rem;color:var(--muted);margin-bottom:9px}
 .opt-label{font-weight:800;margin:18px 0 10px}
 .opt-chips{display:flex;gap:8px;flex-wrap:wrap}
 
+/* مكونات العطر (نوتات) داخل مودال المنتج */
+.perfume-notes{
+  margin-top:26px;padding:22px;border-radius:18px;
+  background:linear-gradient(160deg,rgba(201,162,75,.1),rgba(201,162,75,.02) 55%),var(--surface);
+  border:1px solid var(--line);
+}
+.pn-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.pn-head i{color:var(--gold2);font-size:1.25rem}
+.pn-head h4{margin:0;font-size:1.12rem;font-weight:900;color:var(--gold2);line-height:1.5}
+.pn-head::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--gold));opacity:.55}
+.pn-inspired{margin:4px 0 0;color:var(--muted);font-weight:700}
+.pn-inspired-label{color:var(--gold)}
+.pn-inspired-name{color:var(--ink);font-weight:800}
+.pn-desc{margin:10px 0 4px;color:var(--muted);line-height:1.9}
+.pn-layer{display:flex;align-items:flex-start;gap:12px;margin-top:16px}
+.pn-layer-label{
+  flex:0 0 118px;padding-top:5px;font-weight:900;font-size:.92rem;color:var(--gold2);
+}
+.pn-chips{display:flex;flex-wrap:wrap;gap:8px;flex:1;min-width:0}
+.pn-chip{
+  padding:5px 14px;border-radius:999px;font-size:.9rem;font-weight:700;line-height:1.6;
+  color:var(--ink);background:rgba(243,234,216,.05);border:1px solid var(--line-soft);
+}
+.pn-heart .pn-chip{background:rgba(201,162,75,.13);border-color:var(--line);color:var(--gold2)}
+.pn-base .pn-chip{background:rgba(0,0,0,.35);border-color:rgba(201,162,75,.32)}
+.pn-meta{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:22px 0 0;
+}
+.pn-meta-cell{
+  background:rgba(0,0,0,.28);border:1px solid var(--line-soft);
+  border-radius:14px;padding:12px 14px;text-align:center;
+}
+.pn-meta-cell dt{color:var(--gold);font-size:.82rem;font-weight:900;margin-bottom:2px}
+.pn-meta-cell dd{margin:0;color:var(--ink);font-weight:700;font-size:.94rem;line-height:1.6}
+@media (max-width:760px){
+  .perfume-notes{padding:18px 16px;margin-top:20px}
+  .pn-layer{flex-direction:column;gap:8px;margin-top:14px}
+  .pn-layer-label{flex:none;padding-top:0}
+  .pn-meta{grid-template-columns:repeat(2,1fr)}
+}
+
 /* توست */
 .toast{
   position:fixed;bottom:26px;left:50%;transform:translate(-50%,16px);z-index:120;
@@ -861,4 +902,78 @@ td img{width:48px;height:60px;object-fit:cover;border-radius:8px;background:#000
   .perfume-stock label{flex:1 1 30%}
   table{min-width:560px}
   .admin-head .btn{padding:9px 14px}
+}
+
+/* ---------- دليل العطور ---------- */
+.guide-toc{position:sticky;top:var(--header-h);z-index:40;background:rgba(10,9,8,.94);backdrop-filter:blur(12px);border-block:1px solid var(--line-soft)}
+.guide-toc-row{display:flex;gap:8px;overflow-x:auto;padding:12px 0;scrollbar-width:none}
+.guide-toc-row::-webkit-scrollbar{display:none}
+.guide-toc-row a{flex-shrink:0;border:1px solid var(--line-soft);color:var(--muted);padding:8px 18px;border-radius:999px;font-weight:700;font-size:.93rem;min-height:40px;display:inline-flex;align-items:center;transition:border-color .18s,color .18s,background .18s;white-space:nowrap}
+.guide-toc-row a:hover{border-color:var(--gold);color:var(--gold2);background:rgba(201,162,75,.07)}
+.guide-sec{scroll-margin-top:150px}
+.guide-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.guide-conc{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.guide-duo{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.guide-mistakes{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.guide-card{background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--radius);padding:28px 24px}
+.guide-card h3{margin:0 0 10px;font-weight:900;font-size:1.12rem;line-height:1.5}
+.guide-card h3 i{color:var(--gold);margin-inline-end:8px;font-size:1.25rem;vertical-align:-3px}
+.guide-card h3 span{color:var(--gold2);font-size:.92rem}
+.guide-card p{margin:0;color:var(--muted)}
+.guide-card p + p{margin-top:10px}
+.guide-num{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;border:1px solid var(--gold);color:var(--gold2);font-weight:900;font-size:1.15rem;margin-bottom:16px;background:rgba(201,162,75,.08)}
+.guide-pct{color:var(--gold2)!important;font-weight:900;font-size:1.05rem}
+.guide-sprays{margin:8px 0!important;color:var(--ink)!important}
+.guide-sprays strong{color:var(--gold2);font-size:1.7rem;font-weight:900;line-height:1.2}
+.guide-list{margin:0;padding-inline-start:20px;color:var(--muted);display:grid;gap:8px}
+.guide-list strong{color:var(--ink)}
+.guide-points{margin-top:24px;background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--radius);padding:26px 24px}
+.guide-points h3{margin:0 0 16px;font-weight:900;font-size:1.12rem}
+.guide-points h3 i{color:var(--gold);margin-inline-end:8px;font-size:1.25rem;vertical-align:-3px}
+.guide-chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px}
+.guide-chips li{border:1px solid var(--line);color:var(--gold2);border-radius:999px;padding:9px 18px;font-weight:800;background:rgba(201,162,75,.06)}
+.guide-note{display:flex;gap:14px;align-items:flex-start;margin-top:24px;background:linear-gradient(160deg,#1a150c,var(--surface) 60%);border:1px solid var(--line);border-radius:var(--radius);padding:24px}
+.guide-note i{color:var(--gold);font-size:1.5rem;flex-shrink:0;margin-top:2px}
+.guide-note p{margin:0;color:var(--muted)}
+.guide-note strong{color:var(--gold2)}
+.guide-note-warn{border-color:rgba(224,138,122,.4)}
+.guide-note-warn i{color:var(--danger)}
+.guide-media img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:14px;border:1px solid var(--line-soft);margin-bottom:20px;background:#000}
+.guide-table-wrap{margin-top:24px}
+.guide-table{min-width:640px}
+.guide-table td{color:var(--muted);line-height:1.7}
+.guide-table tbody th{color:var(--gold2);font-weight:900;white-space:nowrap;background:var(--bg2)}
+.guide-table thead th{font-size:1rem}
+.guide-faq{display:grid;gap:14px}
+.guide-faq details{background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--radius);padding:6px 24px;transition:border-color .2s}
+.guide-faq details[open]{border-color:var(--line)}
+.guide-faq summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:16px;font-weight:900;font-size:1.05rem;padding:16px 0;min-height:52px}
+.guide-faq summary::-webkit-details-marker{display:none}
+.guide-faq summary i{color:var(--gold);font-size:1.3rem;flex-shrink:0;transition:transform .25s}
+.guide-faq details[open] summary i{transform:rotate(-90deg)}
+.guide-faq details p{margin:0 0 20px;color:var(--muted)}
+.guide-cta{margin-top:40px;text-align:center}
+.guide-cta h2{margin:0 0 10px;font-weight:900;font-size:clamp(1.4rem,3vw,1.9rem)}
+.guide-cta p{margin:0 auto 24px;color:var(--muted);max-width:36rem}
+.guide-cta-row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.guide-cta-row .btn{display:inline-flex;align-items:center;gap:8px}
+@media (max-width:1180px){
+  .header-in{gap:12px}
+  nav.main a{padding:10px 9px;font-size:.93rem}
+}
+@media (max-width:1020px){
+  nav.main{display:none}
+  .guide-steps,.guide-conc,.guide-mistakes{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:760px){
+  .guide-sec{scroll-margin-top:134px}
+  .guide-duo{grid-template-columns:1fr}
+  .guide-card{padding:24px 20px}
+  .guide-note{padding:20px}
+}
+@media (max-width:560px){
+  .guide-steps,.guide-conc,.guide-mistakes{grid-template-columns:1fr}
+  .guide-table{min-width:600px}
+  .guide-faq details{padding:4px 18px}
+  .guide-cta-row .btn{width:100%;justify-content:center}
 }

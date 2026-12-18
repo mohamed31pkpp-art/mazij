@@ -16,6 +16,7 @@
     { page: 'watches', href: 'watches.html', label: 'الساعات' },
     { page: 'glasses', href: 'glasses.html', label: 'النظارات' },
     { page: 'wallets', href: 'wallets.html', label: 'المحافظ' },
+    { page: 'guide', href: 'perfume-guide.html', label: 'دليل العطور' },
     { page: 'contact', href: 'contact.html', label: 'تواصل معنا', short: 'تواصل' }
   ];
 
@@ -88,6 +89,7 @@
     { page: 'glasses', href: 'glasses.html', label: 'النظارات', img: 'assets/img/glasses-06-aviator-gold-green.webp' },
     { page: 'wallets', href: 'wallets.html', label: 'المحافظ', img: 'assets/img/wallet-imported-02-black.webp' },
     { page: 'perfumes', href: 'perfumes.html#tester-package', label: 'باكدج التيستر', img: 'assets/img/testers-5-10ml.webp' },
+    { page: 'guide', href: 'perfume-guide.html', label: 'دليل العطور', img: 'assets/img/bilya-raw.webp' },
     { page: 'account', href: 'account.html', label: 'حسابي وطلباتي', img: 'assets/img/mazij-logo.webp' },
     { page: 'contact', href: 'contact.html', label: 'تواصل معنا', img: 'assets/img/mazij-logo.webp' }
   ];
@@ -172,6 +174,7 @@
         '<div><h4>روابط سريعة</h4><ul>' +
           '<li><a href="index.html">الرئيسية</a></li>' +
           '<li><a href="perfumes.html#tester-package">باكدج التيستر</a></li>' +
+          '<li><a href="perfume-guide.html">دليل العطور</a></li>' +
           '<li><a href="contact.html">تواصل معنا</a></li>' +
         '</ul></div>' +
         '<div><h4>تواصل معنا</h4><ul>' +
@@ -511,6 +514,63 @@
     if (e.key === 'Escape') { closeModal(); closeCart(); closeMenu(); }
   });
 
+  // قسم مكونات العطر (نوتات) — يظهر للعطور والمسكات التي لها notes في الكتالوج
+  function perfumeNotesSection(p) {
+    var n = p && p.notes;
+    if (!n || typeof n !== 'object') return null;
+    var layers = [
+      ['top', 'مكونات افتتاحية'],
+      ['heart', 'قلب العطر'],
+      ['base', 'قاعدة العطر']
+    ].filter(function (l) { return Array.isArray(n[l[0]]) && n[l[0]].length; });
+    if (!layers.length && !n.description && !n.inspiredBy) return null;
+
+    var sec = el('section', 'perfume-notes');
+    sec.setAttribute('aria-label', 'مكونات عطر ' + p.name);
+    var head = el('div', 'pn-head');
+    head.appendChild(icon('ri-drop-line'));
+    head.appendChild(el('h4', null, 'مكونات العطر'));
+    sec.appendChild(head);
+
+    if (n.inspiredBy) {
+      var insp = el('p', 'pn-inspired');
+      insp.appendChild(el('span', 'pn-inspired-label', 'مستوحى من: '));
+      var inspName = el('bdi', 'pn-inspired-name', n.inspiredBy);
+      insp.appendChild(inspName);
+      sec.appendChild(insp);
+    }
+    if (n.description) sec.appendChild(el('p', 'pn-desc', n.description));
+
+    layers.forEach(function (l) {
+      var row = el('div', 'pn-layer pn-' + l[0]);
+      row.appendChild(el('span', 'pn-layer-label', l[1]));
+      var chips = el('div', 'pn-chips');
+      n[l[0]].forEach(function (note) {
+        if (note) chips.appendChild(el('span', 'pn-chip', String(note)));
+      });
+      row.appendChild(chips);
+      sec.appendChild(row);
+    });
+
+    var meta = [
+      ['الثبات', n.longevity],
+      ['الفوحان', n.sillage],
+      ['الموسم', n.season],
+      ['المناسبة', n.occasion]
+    ].filter(function (m) { return m[1]; });
+    if (meta.length) {
+      var grid = el('dl', 'pn-meta');
+      meta.forEach(function (m) {
+        var cell = el('div', 'pn-meta-cell');
+        cell.appendChild(el('dt', null, m[0]));
+        cell.appendChild(el('dd', null, String(m[1])));
+        grid.appendChild(cell);
+      });
+      sec.appendChild(grid);
+    }
+    return sec;
+  }
+
   function openProductModal(p, startView) {
     modalBox.textContent = '';
     var close = el('button', 'close-x'); close.type = 'button';
@@ -526,7 +586,7 @@
       (p.images && p.images[0]) || 'assets/img/bottle-100ml.webp';
     var viewMode = startView === 'onhand' ? 'onhand' : 'normal';
     function onhandSrc(src) {
-      if (p.type !== 'watch' || !src || /-(back|rear|side|box|close)(-|\.)/.test(src)) return null;
+      if (p.type !== 'watch' || !src || /-(back|rear|side|box|close)\.webp$/.test(src)) return null;
       return src.replace(/\.webp$/, '-onhand.webp');
     }
     function renderMain() {
@@ -658,6 +718,8 @@
     info.appendChild(add);
     grid.appendChild(info);
     modalBox.appendChild(grid);
+    var notesSec = perfumeNotesSection(p);
+    if (notesSec) modalBox.appendChild(notesSec);
     modal.classList.add('open');
     document.body.style.overflow = 'hidden';
     close.focus();
