@@ -130,7 +130,31 @@
     var img = el('img');
     img.src = MazijImg((p.images && p.images[0]) || BOTTLES['100']);
     img.alt = p.name; img.loading = 'lazy';
-    ph.appendChild(img); card.appendChild(ph);
+    ph.appendChild(img);
+    // علامات دائرية صغيرة لموديلات/ألوان المنتج: تمرير أو ضغط يبدّل الصورة
+    if (p.options && p.options.length > 1) {
+      var dots = el('div', 'variant-dots');
+      p.options.forEach(function (opt, i) {
+        var dot = el('button', 'variant-dot' + (i === 0 ? ' active' : ''));
+        dot.type = 'button';
+        dot.title = opt.label;
+        dot.setAttribute('aria-label', 'عرض موديل ' + opt.label + ' من ' + p.name);
+        var thumb = el('img'); thumb.src = MazijImg(opt.image); thumb.alt = ''; thumb.loading = 'lazy';
+        dot.appendChild(thumb);
+        function show(e) {
+          if (e) e.stopPropagation();
+          img.src = MazijImg(opt.image);
+          dots.querySelectorAll('.variant-dot').forEach(function (d) { d.classList.remove('active'); });
+          dot.classList.add('active');
+        }
+        dot.addEventListener('mouseenter', show);
+        dot.addEventListener('focus', show);
+        dot.addEventListener('click', show);
+        dots.appendChild(dot);
+      });
+      ph.appendChild(dots);
+    }
+    card.appendChild(ph);
     var body = el('div', 'body');
     body.appendChild(el('h3', null, p.name));
     var badges = el('div', 'badges');
