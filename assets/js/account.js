@@ -225,7 +225,7 @@
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var phone = phoneInput.value.replace(/[\s-]/g, '');
-      if (!/^01[0-9]{9}$/.test(phone)) { UI.toast('اكتب رقم موبايل مصري صحيح من 11 رقم'); return; }
+      if (!MazijRisk.validEgyptianMobile(phone)) { UI.toast('اكتب رقم موبايل مصري صحيح يبدأ 010 أو 011 أو 012 أو 015'); return; }
       if (passInput.value.length < 6) { UI.toast('كلمة السر لازم 6 حروف أو أرقام على الأقل'); return; }
       if (mode === 'register' && !MazijStore.validFullName(nameInput.value)) { UI.toast('اكتب اسمك'); nameInput.focus(); return; }
       submit.disabled = true;

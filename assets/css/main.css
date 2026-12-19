@@ -1130,3 +1130,6 @@ section.block,.group-head,[id]{scroll-margin-top:92px}
 .track-label{font-size:.78rem;font-weight:700;color:var(--faint);line-height:1.5}
 .track-step.done .track-label{color:var(--ink);font-weight:900}
 @media(max-width:480px){.track-label{font-size:.68rem}.track-title{font-size:1.15rem}}
+.risk-ok{color:#7bc47f;font-weight:800}
+.risk-warn{color:#e8b93e;font-weight:900}
+.risk-bad{color:#e5484d;font-weight:900}

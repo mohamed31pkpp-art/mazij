@@ -348,6 +348,56 @@
     toast('تم حفظ ' + p.name);
   });
 
+
+  // ---------- كشف البيانات الوهمية ----------
+  function riskBadge(risk) {
+    var cls = risk.level === 'سليم' ? 'risk-ok'
+      : risk.level === 'مشكوك فيه' ? 'risk-warn' : 'risk-bad';
+    var wrap = el('p', cls, (risk.level === 'سليم' ? '✓ البيانات سليمة' : '⚠️ ' + risk.level) +
+      (risk.reasons.length ? ' — ' + risk.reasons.join('؛ ') : ''));
+    return wrap;
+  }
+  function customerRisk(c) {
+    var extra = [];
+    var samePhone = customers.filter(function (x) {
+      return x.uid !== c.uid && c.phone && x.phone === c.phone;
+    }).length;
+    if (samePhone) extra.push('نفس رقم الموبايل مسجل على ' + (samePhone + 1) + ' حسابات');
+    var sameEmail = customers.filter(function (x) {
+      return x.uid !== c.uid && c.email && x.email === c.email;
+    }).length;
+    if (sameEmail) extra.push('نفس الإيميل مسجل على أكتر من حساب');
+    var myOrders = orders.filter(function (o) { return o.customerUid === c.uid; });
+    var cancelled = myOrders.filter(function (o) { return o.status === 'ملغي'; }).length;
+    if (cancelled >= 3) extra.push('ألغى ' + cancelled + ' طلبات قبل كده');
+    var recent = myOrders.filter(function (o) {
+      return Date.now() - new Date(o.createdAt).getTime() < 3600 * 1000;
+    }).length;
+    if (recent >= 4) extra.push(recent + ' طلبات في آخر ساعة (تكرار سريع)');
+    var geo = c.deviceInfo && c.deviceInfo.geo;
+    return MazijRisk.assess({ name: c.name, phone: c.phone, email: c.email,
+      extraReasons: extra });
+  }
+  function orderRisk(o) {
+    var extra = [];
+    var samePhoneOrders = orders.filter(function (x) {
+      return x.id !== o.id && x.customer.phone === o.customer.phone;
+    }).length;
+    var cancelled = orders.filter(function (x) {
+      return x.customer.phone === o.customer.phone && x.status === 'ملغي';
+    }).length;
+    if (cancelled >= 3) extra.push('نفس الرقم ألغى ' + cancelled + ' طلبات قبل كده');
+    var recent = orders.filter(function (x) {
+      return x.customer.phone === o.customer.phone &&
+        Date.now() - new Date(x.createdAt).getTime() < 3600 * 1000;
+    }).length;
+    if (recent >= 4) extra.push(recent + ' طلبات من نفس الرقم في آخر ساعة');
+    return MazijRisk.assess({ name: o.customer.name, phone: o.customer.phone,
+      email: o.customerEmail || '',
+      address: o.customer.deliveryMethod === 'استلام من المحل' ? '' : o.customer.address,
+      extraReasons: extra });
+  }
+
   // ---------- الطلبات ----------
   function renderOrders() {
     var host = document.getElementById('ordersList');
@@ -402,6 +452,7 @@
       });
       head.appendChild(delBtn);
       card.appendChild(head);
+      card.appendChild(riskBadge(orderRisk(o)));
       var details = el('div', 'order-details');
       details.hidden = true;
       title.addEventListener('click', function () {
@@ -723,6 +774,7 @@
       card.appendChild(el('p', null,
         (c.email || '') + (c.phone ? ' · ' + c.phone : '') +
         (c.createdAt ? ' · مسجل من ' + String(c.createdAt).slice(0, 10) : '')));
+      card.appendChild(riskBadge(customerRisk(c)));
       if (c.deleted) card.appendChild(el('p', 'stock-low', 'الحساب ده معطّل/محذوف من قائمة العملاء'));
       var infoBits = [];
       if (c.lastVisit) infoBits.push('آخر زيارة: ' + fmtTime(c.lastVisit));

@@ -617,17 +617,19 @@
       return;
     }
     var phone = String(fd.get('phone')).replace(/[\s-]/g, '');
-    if (!/^01[0-9]{9}$/.test(phone)) {
-      toast('اكتب رقم تلفون مصري صحيح من 11 رقم يبدأ بـ01');
+    if (!MazijRisk.validEgyptianMobile(phone)) {
+      toast('اكتب رقم موبايل مصري صحيح من 11 رقم يبدأ 010 أو 011 أو 012 أو 015');
       return;
     }
+    var risk = MazijRisk.assess({ name: fd.get('name'), phone: phone,
+      address: fd.get('zone') === 'pickup' ? '' : fd.get('address') });
     var custDisc = customerDiscount(subtotal());
     var payDep = fd.get('zone') !== 'pickup' && fd.get('depositChoice') === 'pay';
     var t = MazijStore.calcTotals(subtotal(), custDisc, fd.get('zone'), payDep);
     t.grossTotal = grossTotal(); t.saleDiscount = t.grossTotal - t.subtotal; t.afterSaleTotal = t.subtotal;
     var orderId = 'MZ-' + Date.now().toString(36).toUpperCase().slice(-6);
     var order = {
-      id: orderId, createdAt: new Date().toISOString(), status: 'تم الطلب',
+      id: orderId, createdAt: new Date().toISOString(), status: 'تم طلبه',
       customer: { name: fd.get('name'), phone: phone, zone: fd.get('zone'),
         deliveryMethod: fd.get('zone') === 'pickup' ? 'استلام من المحل' : 'توصيل',
         governorate: fd.get('zone') === 'pickup' ? 'الدقهلية' : fd.get('governorate'),
@@ -663,7 +665,8 @@
         ' جنيه\nالشحن: ' + (t.shipping ? t.shipping + ' جنيه' : 'مجاني/بدون شحن') +
         '\nالإجمالي مع الشحن: ' + (t.net + t.shipping) + ' جنيه' +
         '\nالديبوزيت: ' + (t.deposit ? t.deposit + ' جنيه' : 'بدون ديبوزيت — تأكيد بالتليفون') +
-        '\nالباقي عند الاستلام: ' + t.remaining + ' جنيه';
+        '\nالباقي عند الاستلام: ' + t.remaining + ' جنيه' +
+        (risk.flagged ? '\n⚠️ تنبيه بيانات: ' + risk.level + ' — ' + risk.reasons.join('؛ ') : '');
     }
     // إشعار بريدي لصاحب المتجر — يتبعت حتى لو تسجيل الطلب فشل
     var emailSent = false;
@@ -696,6 +699,7 @@
             'الإجمالي مع الشحن': (t.net + t.shipping) + ' جنيه',
             'الديبوزيت': t.deposit + ' جنيه',
             'الباقي عند الاستلام': t.remaining + ' جنيه',
+            'تنبيه البيانات': risk.flagged ? risk.level + ' — ' + risk.reasons.join('؛ ') : 'سليمة',
             'الداشبورد': location.origin + location.pathname.replace(/[^/]*$/, '') + 'admin.html'
           })
         }).catch(function () {});

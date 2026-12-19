@@ -112,3 +112,63 @@
     }
   };
 })();
+
+// كشف البيانات الوهمية: علامات خطر بأسباب عربية، من غير منع إلا المستحيل.
+(function () {
+  var DISPOSABLE = ['tempmail.com','temp-mail.org','10minutemail.com','guerrillamail.com',
+    'mailinator.com','yopmail.com','throwawaymail.com','fakeinbox.com','sharklasers.com'];
+  function phoneReasons(phone) {
+    var p = String(phone || '').replace(/[^0-9]/g, '');
+    var reasons = [];
+    if (!p) return reasons;
+    if (!/^01[0125][0-9]{8}$/.test(p)) reasons.push('رقم الموبايل مش رقم مصري صحيح (لازم 11 رقم يبدأ 010 أو 011 أو 012 أو 015)');
+    var tail = p.slice(3);
+    if (/^(.)\1{7}$/.test(tail) || /0{6,}$/.test(p)) reasons.push('رقم الموبايل شكله وهمي (أرقام مكررة)');
+    if (/012345678|12345678|98765432/.test(p)) reasons.push('رقم الموبايل تسلسلي شكله وهمي');
+    return reasons;
+  }
+  function nameReasons(name) {
+    var n = String(name || '').trim();
+    var reasons = [];
+    if (!n) return reasons;
+    if (n.length < 3) reasons.push('الاسم قصير جدًا');
+    if (/^[0-9\s]+$/.test(n)) reasons.push('الاسم أرقام بس');
+    if (/(.)\1{3,}/.test(n.replace(/\s/g, ''))) reasons.push('الاسم فيه حروف مكررة شكله وهمي');
+    if (/تجريب|test|xxx|asdf|qwerty|مجهول|بدون اسم/i.test(n)) reasons.push('الاسم شكله تجريبي/وهمي');
+    if (n.split(/\s+/).length < 2) reasons.push('الاسم كلمة واحدة (مش اسم كامل)');
+    return reasons;
+  }
+  function emailReasons(email) {
+    var e = String(email || '').trim().toLowerCase();
+    var reasons = [];
+    if (!e || /@customers\.mazij-store\.app$/.test(e)) return reasons;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) reasons.push('الإيميل شكله مش صحيح');
+    var domain = e.split('@')[1] || '';
+    if (DISPOSABLE.indexOf(domain) !== -1) reasons.push('الإيميل من خدمة إيميلات مؤقتة');
+    if (/test|fake|xxx|asdf/.test(e.split('@')[0])) reasons.push('الإيميل شكله تجريبي');
+    return reasons;
+  }
+  function addressReasons(address) {
+    var a = String(address || '').trim();
+    var reasons = [];
+    if (a && a.length < 10) reasons.push('العنوان قصير/غير واضح');
+    if (/تجريب|test|xxx|asdf/i.test(a)) reasons.push('العنوان شكله تجريبي');
+    return reasons;
+  }
+  window.MazijRisk = {
+    validEgyptianMobile: function (phone) {
+      return /^01[0125][0-9]{8}$/.test(String(phone || '').replace(/[\s-]/g, ''));
+    },
+    assess: function (d) {
+      d = d || {};
+      var reasons = [].concat(
+        phoneReasons(d.phone), nameReasons(d.name),
+        emailReasons(d.email), addressReasons(d.address));
+      if (d.extraReasons) reasons = reasons.concat(d.extraReasons);
+      var hard = reasons.some(function (r) { return /مش رقم مصري صحيح/.test(r); });
+      var level = reasons.length === 0 ? 'سليم'
+        : (hard || reasons.length >= 3 ? 'بيانات وهمية غالبًا' : 'مشكوك فيه');
+      return { level: level, reasons: reasons, flagged: reasons.length > 0 };
+    }
+  };
+})();
