@@ -38,7 +38,19 @@
   var base = { visitorId: visitorId, sessionId: sessionId, page: page, pageTitle: pageTitle(),
     device: device, source: source, sourceLabel: sourceLabel,
     utmMedium: params.get('utm_medium') || '', utmCampaign: params.get('utm_campaign') || '' };
+  var sentKeys = {}, lastCartAt = {};
   function track(type, extra) {
+    // حماية حصة Firestore: أحداث مكررة في نفس الجلسة لا تُكتب تاني
+    var key = type + '|' + page + '|' + ((extra && (extra.productId || extra.orderId)) || '');
+    if (type === 'pageview' || type === 'product_view' || type === 'checkout_start' || type === 'login') {
+      if (sentKeys[key]) { if (window.gtag) gtag('event', type, extra || {}); return; }
+      sentKeys[key] = true;
+    }
+    if (type === 'add_to_cart') {
+      var pid = (extra && extra.productId) || '';
+      if (Date.now() - (lastCartAt[pid] || 0) < 60000) return;
+      lastCartAt[pid] = Date.now();
+    }
     var ev = Object.assign({}, base, identity(), extra || {}, { type: type, pageTitle: pageTitle() });
     if (window.MazijCloud) MazijCloud.ready.then(function () { MazijCloud.trackEvent(ev); });
     if (window.gtag) gtag('event', type, extra || {});
@@ -79,6 +91,6 @@
       MazijCloud.heartbeat(sessionId, page, Object.assign({}, base, identity(), { pageTitle: pageTitle() }));
     });
   }
-  beat(); setInterval(function () { if (!document.hidden) beat(); }, 25000);
+  beat(); setInterval(function () { if (!document.hidden) beat(); }, 120000);
   if (window.MazijCloud) MazijCloud.ready.then(function () { MazijCloud.logActivity(null); });
 })();

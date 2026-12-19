@@ -557,6 +557,64 @@
     };
     var btn = overlays.querySelector('#submitOrderBtn');
     btn.disabled = true; btn.textContent = 'بنبعت طلبك…';
+    // نص طلب واتساب كامل — شبكة أمان لو تسجيل الطلب فشل لأي سبب
+    function orderWaText(failed) {
+      return (failed
+        ? 'أهلًا مَزيج، حاولت أطلب من الموقع والتسجيل مكملش، فببعت طلبي هنا:\n'
+        : 'أهلًا مَزيج، أنا ' + order.customer.name + ' ولسه عامل طلب رقم ' + orderId + ':\n') +
+        (failed ? 'رقم الطلب: ' + orderId + '\nالاسم: ' + order.customer.name +
+          '\nرقم التلفون: ' + order.customer.phone +
+          '\nطريقة الاستلام: ' + order.customer.deliveryMethod +
+          (order.customer.deliveryMethod === 'توصيل'
+            ? '\nالمحافظة: ' + order.customer.governorate + '\nالعنوان: ' + order.customer.address : '') +
+          (order.customer.notes ? '\nملاحظات: ' + order.customer.notes : '') + '\n' : '') +
+        order.items.map(function (i) {
+          return '• ' + i.name + (i.variant ? ' (' + i.variant + ')' : '') + ' × ' + i.qty +
+            (failed ? ' — ' + (i.price * i.qty) + ' جنيه' : '');
+        }).join('\n') +
+        '\nإجمالي المبلغ: ' + t.grossTotal + ' جنيه\nخصم 10%: −' + t.saleDiscount +
+        ' جنيه\nإجمالي المبلغ بعد الخصم 10%: ' + t.afterSaleTotal +
+        ' جنيه\nالشحن: ' + (t.shipping ? t.shipping + ' جنيه' : 'مجاني/بدون شحن') +
+        '\nالإجمالي مع الشحن: ' + (t.net + t.shipping) + ' جنيه' +
+        '\nالديبوزيت: ' + (t.deposit ? t.deposit + ' جنيه' : 'بدون ديبوزيت — تأكيد بالتليفون') +
+        '\nالباقي عند الاستلام: ' + t.remaining + ' جنيه';
+    }
+    // إشعار بريدي لصاحب المتجر — يتبعت حتى لو تسجيل الطلب فشل
+    var emailSent = false;
+    function notifyEmail(failed) {
+      if (emailSent) return;
+      emailSent = true;
+      try {
+        fetch('https://formsubmit.co/ajax/' + window.MAZIJ_CONFIG.adminEmail, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({
+            _subject: (failed ? 'طلب مَزيج مكملش تسجيله في الموقع ' : 'طلب جديد في مَزيج ') + orderId,
+            _cc: (!failed && window.MazijCloud && MazijCloud.user() && /@/.test(MazijCloud.user().email || '') &&
+              !/@customers\.mazij-store\.app$/.test(MazijCloud.user().email)) ? MazijCloud.user().email : undefined,
+            _template: 'table',
+            'حالة التسجيل': failed ? 'فشل التسجيل في قاعدة البيانات — العميل اتعرض عليه إرسال الطلب واتساب' : 'اتسجل في الداشبورد',
+            'رقم الطلب': orderId,
+            'العميل': order.customer.name,
+            'التلفون': order.customer.phone,
+            'طريقة الاستلام': order.customer.deliveryMethod,
+            'المحافظة': order.customer.governorate,
+            'العنوان': order.customer.address,
+            'ملاحظات': order.customer.notes || '',
+            'المنتجات': order.items.map(function (i) {
+              return i.name + (i.variant ? ' (' + i.variant + ')' : '') + ' × ' + i.qty;
+            }).join('، '),
+            'إجمالي المبلغ': t.grossTotal + ' جنيه',
+            'خصم 10%': '−' + t.saleDiscount + ' جنيه',
+            'إجمالي المبلغ بعد الخصم 10%': t.afterSaleTotal + ' جنيه',
+            'الإجمالي مع الشحن': (t.net + t.shipping) + ' جنيه',
+            'الديبوزيت': t.deposit + ' جنيه',
+            'الباقي عند الاستلام': t.remaining + ' جنيه',
+            'الداشبورد': location.origin + location.pathname.replace(/[^/]*$/, '') + 'admin.html'
+          })
+        }).catch(function () {});
+      } catch (e) {}
+    }
     function done() {
       overlays.querySelector('#orderDoneText').textContent =
         'تم تسجيل طلبك برقم ' + orderId + ' بنجاح.';
@@ -564,11 +622,7 @@
       acts.textContent = '';
       var waBtn = el('a', 'btn small', 'أكد طلبك واتساب');
       waBtn.target = '_blank'; waBtn.rel = 'noopener';
-      waBtn.href = WA + '?text=' + encodeURIComponent('أهلًا مَزيج، أنا ' + order.customer.name +
-        ' ولسه عامل طلب رقم ' + orderId + ':\n' +
-        order.items.map(function (i) { return '• ' + i.name + (i.variant ? ' (' + i.variant + ')' : '') + ' × ' + i.qty; }).join('\n') +
-        '\nإجمالي المبلغ: ' + t.grossTotal + ' جنيه\nخصم 10%: −' + t.saleDiscount + ' جنيه\nإجمالي المبلغ بعد الخصم 10%: ' + t.afterSaleTotal + ' جنيه\nالإجمالي مع الشحن: ' + (t.net + t.shipping) + ' جنيه' +
-        '\nالديبوزيت: ' + (t.deposit ? t.deposit + ' جنيه' : 'بدون ديبوزيت — تأكيد بالتليفون'));
+      waBtn.href = WA + '?text=' + encodeURIComponent(orderWaText(false));
       acts.appendChild(waBtn);
       var trackBtn = el('a', 'btn small ghost', 'تابع طلبك');
       trackBtn.href = window.MAZIJ_BASE + 'account.html#track';
@@ -585,35 +639,7 @@
       overlays.querySelector('#proofPreview').hidden = true;
       btn.disabled = false; btn.textContent = 'تأكيد الطلب';
       toast('تم تسجيل الطلب ' + orderId);
-      // إشعار بريدي لصاحب المتجر بطلب جديد
-      try {
-        fetch('https://formsubmit.co/ajax/' + window.MAZIJ_CONFIG.adminEmail, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-          body: JSON.stringify({
-            _subject: 'طلب جديد في مَزيج ' + orderId,
-            _cc: (window.MazijCloud && MazijCloud.user() && /@/.test(MazijCloud.user().email || '') &&
-              !/@customers\.mazij-store\.app$/.test(MazijCloud.user().email)) ? MazijCloud.user().email : undefined,
-            _template: 'table',
-            'رقم الطلب': orderId,
-            'العميل': order.customer.name,
-            'التلفون': order.customer.phone,
-            'طريقة الاستلام': order.customer.deliveryMethod,
-            'المحافظة': order.customer.governorate,
-            'العنوان': order.customer.address,
-            'المنتجات': order.items.map(function (i) {
-              return i.name + (i.variant ? ' (' + i.variant + ')' : '') + ' × ' + i.qty;
-            }).join('، '),
-            'إجمالي المبلغ': t.grossTotal + ' جنيه',
-            'خصم 10%': '−' + t.saleDiscount + ' جنيه',
-            'إجمالي المبلغ بعد الخصم 10%': t.afterSaleTotal + ' جنيه',
-            'الإجمالي مع الشحن': (t.net + t.shipping) + ' جنيه',
-            'الديبوزيت': t.deposit + ' جنيه',
-            'الباقي عند الاستلام': t.remaining + ' جنيه',
-            'الداشبورد': location.origin + location.pathname.replace(/[^/]*$/, '') + 'admin.html'
-          })
-        }).catch(function () {});
-      } catch (e) {}
+      notifyEmail(false);
       // حفظ العنوان في بروفايل العميل المسجل
       if (window.MazijCloud && MazijCloud.user()) {
         var prof = MazijCloud.profile() || {};
@@ -628,7 +654,37 @@
     }
     function fail(err) {
       btn.disabled = false; btn.textContent = 'تأكيد الطلب';
-      toast((err && err.message) || 'حصلت مشكلة، حاول تاني');
+      var raw = String((err && (err.code || err.message)) || '');
+      var msg;
+      if (/resource-exhausted|quota/i.test(raw)) {
+        msg = 'تسجيل الطلب في الموقع واقف مؤقتًا دلوقتي، بس طلبك محفوظ عندنا في السلة. ابعته واتساب بضغطة واحدة وهنأكده معاك على طول، أو حاول تاني بعد شوية.';
+      } else if (/permission-denied/i.test(raw)) {
+        msg = 'تسجيل الطلب مكملش. ابعت طلبك واتساب بضغطة واحدة وهنأكده معاك على طول.';
+      } else if (/unavailable|network|offline|failed to fetch/i.test(raw)) {
+        msg = 'الاتصال قطع أثناء تسجيل الطلب. اتأكد من النت وحاول تاني، أو ابعت طلبك واتساب بضغطة واحدة.';
+      } else if (/[\u0621-\u064A]/.test(raw)) {
+        msg = raw;
+      } else {
+        msg = 'حصلت مشكلة في تسجيل الطلب. ابعته واتساب بضغطة واحدة وهنأكده معاك على طول، أو حاول تاني.';
+      }
+      // شبكة أمان: الطلب يتبعت للإدارة بريديًا ويتعرض للعميل زر واتساب
+      // جاهز بتفاصيل الطلب كاملة، والسلة تفضل زي ما هي للمحاولة تاني
+      notifyEmail(true);
+      try { MazijStore.addOrder(order); } catch (e) {}
+      var doneBox = overlays.querySelector('#orderDone');
+      overlays.querySelector('#orderDoneText').textContent = msg;
+      var acts = overlays.querySelector('#orderDoneActions');
+      acts.textContent = '';
+      var waBtn = el('a', 'btn small', 'ابعت طلبك واتساب');
+      waBtn.target = '_blank'; waBtn.rel = 'noopener';
+      waBtn.href = WA + '?text=' + encodeURIComponent(orderWaText(true));
+      acts.appendChild(waBtn);
+      var callBtn = el('a', 'btn small ghost', 'كلمنا تليفون');
+      callBtn.href = 'tel:+20' + String(window.MAZIJ_CONFIG.whatsapp || '').replace(/^20/, '');
+      acts.appendChild(callBtn);
+      doneBox.hidden = false;
+      doneBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      toast('تسجيل الطلب مكملش — ابعته واتساب');
     }
     if (window.MazijCloud && MazijCloud.configured) {
       MazijCloud.ready.then(function () { return MazijCloud.placeOrder(order); }).then(function () { document.dispatchEvent(new CustomEvent('mazij:order-placed', { detail: { id: order.id, name: order.customer.name, phone: order.customer.phone } })); })

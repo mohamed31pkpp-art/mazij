@@ -36,6 +36,18 @@
   function favSave(ids) {
     try { localStorage.setItem('mazij_favorites_v1', JSON.stringify(ids)); } catch (e) {}
   }
+  // حماية حصة Firestore المجانية: لو ظهر خطأ حصة، نوقف كل الكتابات الجانبية
+  // (نشاط/حضور/آخر زيارة) 6 ساعات عشان الحصة تفضل للطلبات بس.
+  function sideWritesOff() {
+    try { return Date.now() < Number(localStorage.getItem('mazij_quota_off_until') || 0); }
+    catch (e) { return false; }
+  }
+  function noteSideError(err) {
+    var m = String((err && (err.code || err.message)) || '');
+    if (/resource-exhausted|quota/i.test(m)) {
+      try { localStorage.setItem('mazij_quota_off_until', String(Date.now() + 6 * 3600 * 1000)); } catch (e) {}
+    }
+  }
 
   // الأدمنز: الأدمن الرئيسي ثابت في config.js (adminEmail) ومايتشالش،
   // وباقي الأدمنز في Firestore settings/admins ويديرهم الرئيسي بس.
@@ -378,7 +390,7 @@
             deliveryMethod: (order.customer || {}).deliveryMethod || 'توصيل'
           });
         });
-      }).then(function () {
+      }).catch(function (err) { noteSideError(err); throw err; }).then(function () {
         if (user) {
           var nowIso = new Date().toISOString();
           F.setDoc(notifDoc(user.uid, order.id), {
@@ -396,24 +408,24 @@
     },
     // ---------- إحصائيات وحضور ----------
     trackEvent: function (ev) {
-      if (!db) return Promise.resolve();
+      if (!db || sideWritesOff()) return Promise.resolve();
       ev = clean(ev || {});
       ev.uid = user ? user.uid : null;
       if (user && !ev.personName) ev.personName = (profile && profile.name) || user.displayName || 'عميل مسجل';
       if (user && !ev.personPhone) ev.personPhone = (profile && profile.phone) || syntheticPhone(user.email) || '';
       ev.createdAt = new Date().toISOString();
       ev.day = ev.createdAt.slice(0, 10);
-      return F.addDoc(F.collection(db, 'analytics'), ev).catch(function () {});
+      return F.addDoc(F.collection(db, 'analytics'), ev).catch(noteSideError);
     },
     heartbeat: function (sessionId, page, extra) {
-      if (!db || !sessionId) return Promise.resolve();
+      if (!db || !sessionId || sideWritesOff()) return Promise.resolve();
       var doc = Object.assign({}, extra || {}, {
         page: page || '', uid: user ? user.uid : null,
         lastSeen: new Date().toISOString(), ts: Date.now()
       });
       if (user && !doc.personName) doc.personName = (profile && profile.name) || user.displayName || 'عميل مسجل';
       if (user && !doc.personPhone) doc.personPhone = (profile && profile.phone) || syntheticPhone(user.email) || '';
-      return F.setDoc(F.doc(db, 'presence', sessionId), clean(doc), { merge: true }).catch(function () {});
+      return F.setDoc(F.doc(db, 'presence', sessionId), clean(doc), { merge: true }).catch(noteSideError);
     },
     watchMaintenance: function (fn) {
       if (!db) { fn(false); return function () {}; }
@@ -431,20 +443,31 @@
       }).catch(function () { return []; });
     },
     logActivity: function (productId) {
-      if (!db || !user) return Promise.resolve();
-      var patch = { lastVisit: new Date().toISOString() };
-      if (productId) {
-        var viewed = ((profile && profile.viewedProducts) || []).filter(function (x) { return x !== productId; });
-        viewed.unshift(productId);
-        patch.viewedProducts = viewed.slice(0, 20);
-        if (profile) profile.viewedProducts = patch.viewedProducts;
+      if (!db || !user || sideWritesOff()) return Promise.resolve();
+      var today = new Date().toISOString().slice(0, 10);
+      var patch = {};
+      var lastDay = '';
+      try { lastDay = localStorage.getItem('mazij_lastvisit_day') || ''; } catch (e) {}
+      if (lastDay !== today) {
+        patch.lastVisit = new Date().toISOString();
+        try { localStorage.setItem('mazij_lastvisit_day', today); } catch (e) {}
       }
-      return F.setDoc(F.doc(db, 'users', user.uid), patch, { merge: true }).catch(function () {});
+      if (productId) {
+        var current = (profile && profile.viewedProducts) || [];
+        if (current[0] !== productId) {
+          var viewed = current.filter(function (x) { return x !== productId; });
+          viewed.unshift(productId);
+          patch.viewedProducts = viewed.slice(0, 20);
+          if (profile) profile.viewedProducts = patch.viewedProducts;
+        }
+      }
+      if (!Object.keys(patch).length) return Promise.resolve();
+      return F.setDoc(F.doc(db, 'users', user.uid), patch, { merge: true }).catch(noteSideError);
     },
     // أدوات الداشبورد
     admin: {
       listAnalytics: function () {
-        var q = F.query(F.collection(db, 'analytics'), F.orderBy('createdAt', 'desc'), F.limit(2000));
+        var q = F.query(F.collection(db, 'analytics'), F.orderBy('createdAt', 'desc'), F.limit(200));
         return F.getDocs(q).then(function (snap) {
           var list = [];
           snap.forEach(function (d) { list.push(Object.assign({ docId: d.id }, d.data())); });
@@ -482,11 +505,12 @@
         });
       },
       watchPresence: function (fn) {
-        return F.onSnapshot(F.collection(db, 'presence'), function (snap) {
+        var q = F.query(F.collection(db, 'presence'), F.where('ts', '>', Date.now() - 240000));
+        return F.onSnapshot(q, function (snap) {
           var now = Date.now(), online = [];
           snap.forEach(function (d) {
             var v = d.data();
-            if (v.ts && now - v.ts < 60000) online.push(Object.assign({ sessionId: d.id }, v));
+            if (v.ts && now - v.ts < 240000) online.push(Object.assign({ sessionId: d.id }, v));
           });
           fn(online);
         }, function () { fn([]); });
@@ -500,7 +524,7 @@
         });
       },
       watchOrders: function (fn) {
-        var q = F.query(F.collection(db, 'orders'), F.orderBy('createdAt', 'desc'), F.limit(200));
+        var q = F.query(F.collection(db, 'orders'), F.orderBy('createdAt', 'desc'), F.limit(100));
         return F.onSnapshot(q, function (snap) {
           var list = [];
           snap.forEach(function (d) { list.push(Object.assign({ docId: d.id }, d.data())); });
@@ -657,7 +681,14 @@
     db = F.getFirestore(app);
 
     // مزامنة المنتجات والإعدادات من الداتا بيز (مع كاش محلي)
-    var sync = Promise.all([
+    // حماية الحصة: قراءة كل المنتجات (~198 مستند) في كل فتح صفحة كانت
+    // بتاكل حصة القراءة اليومية؛ للزائر نزامن مرة كل ساعة ونعتمد الكاش
+    // المحلي بينهما، والداشبورد دايمًا بيقرأ طازج.
+    var isAdminPage = /admin\.html/.test(location.pathname);
+    var lastSync = 0;
+    try { lastSync = Number(localStorage.getItem('mazij_products_sync_at') || 0); } catch (e) {}
+    var syncFresh = !isAdminPage && lastSync && (Date.now() - lastSync < 3600 * 1000);
+    var sync = syncFresh ? Promise.resolve().then(function () { resolveProducts(true); }) : Promise.all([
       F.getDocs(F.collection(db, 'products')),
       F.getDoc(F.doc(db, 'settings', 'store'))
     ]).then(function (res) {
@@ -683,8 +714,9 @@
         var copy = Object.assign({}, s); delete copy.sections;
         MazijStore.saveSettings(Object.assign({}, MazijStore.getSettings(), copy));
       }
+      try { localStorage.setItem('mazij_products_sync_at', String(Date.now())); } catch (e) {}
       resolveProducts(true);
-    }).catch(function () { resolveProducts(false); });
+    }).catch(function (err) { noteSideError(err); resolveProducts(false); });
     setTimeout(function () { resolveProducts(false); }, 3500);
     void sync;
 
