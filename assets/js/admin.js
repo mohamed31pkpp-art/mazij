@@ -14,7 +14,7 @@
   function syncProduct(p) {
     if (isCloudAdmin()) cloud.admin.saveProduct(p).catch(function () { toast('حصلت مشكلة في الحفظ على الداتا بيز'); });
   }
-  var STATUSES = ['جديد', 'تم تأكيد الديبوزيت', 'جاري التجهيز', 'تم الشحن', 'تم التسليم', 'ملغي'];
+  var STATUSES = ['تم طلبه', 'تم استلام الطلب', 'تم الشحن', 'خرج للتوصيل', 'تم التوصيل', 'ملغي'];
   function el(tag, cls, text) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -53,7 +53,7 @@
     document.getElementById('statProducts').textContent = products.length;
     document.getElementById('statOrders').textContent = orders.length;
     document.getElementById('statNew').textContent =
-      orders.filter(function (o) { return o.status === 'جديد' && !o.seen; }).length;
+      orders.filter(function (o) { return o.status === 'تم طلبه' && !o.seen; }).length;
   }
 
   var notice = document.getElementById('firebaseNotice');
@@ -359,21 +359,21 @@
       var title = el('button', 'order-title', 'طلب ' + o.id + ' — ' + o.customer.name);
       title.type = 'button';
       title.setAttribute('aria-expanded', 'false');
-      if (o.status === 'جديد' && !o.seen) title.appendChild(el('span', 'new-dot'));
+      if (o.status === 'تم طلبه' && !o.seen) title.appendChild(el('span', 'new-dot'));
       head.appendChild(title);
-      head.appendChild(el('span', 'order-status', o.status || 'جديد'));
-      if (o.status !== 'تم التسليم' && o.status !== 'ملغي') {
+      head.appendChild(el('span', 'order-status', o.status || 'تم طلبه'));
+      if (o.status !== 'تم التوصيل' && o.status !== 'ملغي') {
         var closeBtn = el('button', 'btn small order-close', '✓ إنهاء الطلب');
         closeBtn.type = 'button';
         closeBtn.setAttribute('aria-label', 'إنهاء وقفل طلب ' + o.id);
         closeBtn.addEventListener('click', function () {
           var done = function () {
-            o.status = 'تم التسليم'; o.seen = true;
+            o.status = 'تم التوصيل'; o.seen = true;
             renderStats(); renderOrders();
             toast('اتقفل طلب ' + o.id + ' وفضل محفوظ');
           };
           if (isCloudAdmin()) {
-            cloud.admin.setOrderStatus(o, 'تم التسليم').then(done)
+            cloud.admin.setOrderStatus(o, 'تم التوصيل').then(done)
               .catch(function () { toast('إنهاء الطلب مكملش'); });
           } else { MazijStore.saveOrders(orders); done(); }
         });
@@ -407,7 +407,7 @@
       title.addEventListener('click', function () {
         details.hidden = !details.hidden;
         title.setAttribute('aria-expanded', String(!details.hidden));
-        if (!details.hidden && o.status === 'جديد' && !o.seen) {
+        if (!details.hidden && o.status === 'تم طلبه' && !o.seen) {
           o.seen = true;
           var dot = title.querySelector('.new-dot');
           if (dot) dot.remove();
@@ -516,30 +516,62 @@
       });
       row.appendChild(up);
       row.appendChild(down);
+      var hideBtn = el('button', 'chip', s.hidden ? 'إظهار' : 'إخفاء');
+      hideBtn.type = 'button';
+      hideBtn.addEventListener('click', function () {
+        s.hidden = !s.hidden;
+        MazijStore.saveSections(sections);
+        if (isCloudAdmin()) cloud.admin.saveSettings({ sections: sections }).catch(function () {});
+        toast(s.hidden ? 'اتخفى السكشن من الموقع' : 'ظهر السكشن في الموقع');
+        renderSections();
+      });
+      row.appendChild(hideBtn);
       host.appendChild(row);
     });
   }
 
-  // ---------- الإعدادات ----------
+  // ---------- الإعدادات: كل حاجة من الداشبورد ----------
   var sForm = document.getElementById('settingsForm');
-  ['shippingMitSalsil', 'shippingDakahlia', 'shippingOutside', 'freeAbove', 'depositPercent', 'offerText', 'policyText']
-    .forEach(function (k) { sForm.elements[k].value = settings[k]; });
+  var SETTING_TEXT = ['offerLabel','offerText','announcementText','deliveryDaysText',
+    'depositWalletNumber','depositInstapayNumber','shopName','slogan','shopAddress',
+    'shopHours','shopPhone','whatsappNumber','facebookUrl','instagramUrl','tiktokUrl',
+    'policyText','orderDoneText'];
+  var SETTING_NUM = ['shippingMitSalsil','shippingDakahlia','shippingOutside','freeAbove',
+    'depositPercent','offerPercent','returnDays','testerPack5Price','testerPack10Price',
+    'testerPackCount','lowStockThreshold'];
+  var SETTING_BOOL = ['offerEnabled','announcementEnabled','pickupEnabled','depositEnabled',
+    'payCod','payWallet','payInstapay','testerPackEnabled','heroVideoEnabled'];
+  function fillSettingsForm() {
+    SETTING_TEXT.forEach(function (k) { if (sForm.elements[k]) sForm.elements[k].value = settings[k] || ''; });
+    SETTING_NUM.forEach(function (k) { if (sForm.elements[k]) sForm.elements[k].value = settings[k] != null ? settings[k] : ''; });
+    SETTING_BOOL.forEach(function (k) { if (sForm.elements[k]) sForm.elements[k].checked = settings[k] !== false; });
+  }
+  fillSettingsForm();
   sForm.addEventListener('submit', function (e) {
     e.preventDefault();
-    settings = {
-      shippingMitSalsil: +sForm.elements.shippingMitSalsil.value,
-      shippingDakahlia: +sForm.elements.shippingDakahlia.value,
-      shippingOutside: +sForm.elements.shippingOutside.value,
-      freeAbove: +sForm.elements.freeAbove.value,
-      depositPercent: +sForm.elements.depositPercent.value,
-      offerText: sForm.elements.offerText.value.trim(),
-      policyText: sForm.elements.policyText.value.trim()
-    };
+    var next = Object.assign({}, settings);
+    SETTING_TEXT.forEach(function (k) { next[k] = sForm.elements[k].value.trim(); });
+    var bad = null;
+    SETTING_NUM.forEach(function (k) {
+      var v = Number(sForm.elements[k].value);
+      if (!isFinite(v) || v < 0) bad = k;
+      next[k] = v;
+    });
+    if (bad) { toast('راجع الأرقام: لازم تكون أرقام موجبة'); return; }
+    next.offerPercent = Math.min(90, next.offerPercent);
+    next.depositPercent = Math.min(100, next.depositPercent);
+    SETTING_BOOL.forEach(function (k) { next[k] = sForm.elements[k].checked; });
+    settings = next;
     MazijStore.saveSettings(settings);
-    if (isCloudAdmin()) cloud.admin.saveSettings(settings).catch(function () {});
-    toast('تم حفظ الإعدادات');
+    document.dispatchEvent(new CustomEvent('mazij:settings'));
+    if (isCloudAdmin()) {
+      cloud.admin.saveSettings(settings).then(function () {
+        toast('اتحفظت كل الإعدادات على الداتا بيز، والموقع هيعكسها على طول');
+      }).catch(function () { toast('الحفظ على الداتا بيز مكملش، حاول تاني'); });
+    } else {
+      toast('اتحفظت الإعدادات محليًا — سجل دخولك كأدمن عشان تتحفظ على الداتا بيز');
+    }
   });
-
 
   // ---------- المخزون ----------
   function renderStock() {
@@ -595,8 +627,8 @@
         });
         tdQty.appendChild(input); tr.appendChild(tdQty);
         var state = p.stock == null ? 'غير محدود'
-          : p.stock === 0 ? 'نفد' : p.stock <= 3 ? 'قرب يخلص' : 'متوفر';
-        tr.appendChild(el('td', p.stock != null && p.stock <= 3 ? 'stock-low' : null, state));
+          : p.stock === 0 ? 'نفد' : p.stock <= (settings.lowStockThreshold != null ? settings.lowStockThreshold : 3) ? 'قرب يخلص' : 'متوفر';
+        tr.appendChild(el('td', p.stock != null && p.stock <= (settings.lowStockThreshold != null ? settings.lowStockThreshold : 3) ? 'stock-low' : null, state));
       }
       body.appendChild(tr);
     });
@@ -691,6 +723,90 @@
       card.appendChild(el('p', null,
         (c.email || '') + (c.phone ? ' · ' + c.phone : '') +
         (c.createdAt ? ' · مسجل من ' + String(c.createdAt).slice(0, 10) : '')));
+      if (c.deleted) card.appendChild(el('p', 'stock-low', 'الحساب ده معطّل/محذوف من قائمة العملاء'));
+      var infoBits = [];
+      if (c.lastVisit) infoBits.push('آخر زيارة: ' + fmtTime(c.lastVisit));
+      if (c.deviceInfo) {
+        var dd = c.deviceInfo;
+        infoBits.push('الجهاز: ' + [dd.model || dd.type, dd.os, dd.browser,
+          dd.screen ? 'شاشة ' + dd.screen : ''].filter(Boolean).join(' · '));
+        var cg = geoText(dd.geo); if (cg) infoBits.push(cg);
+      }
+      if (infoBits.length) card.appendChild(el('p', null, infoBits.join(' · ')));
+      var detailHost = el('div');
+      var detailBtn = el('button', 'btn small ghost', 'عرض البروفايل الكامل وتعديله');
+      detailBtn.type = 'button';
+      detailBtn.addEventListener('click', function () {
+        if (!detailHost.hidden && detailHost.children.length) { detailHost.hidden = true; return; }
+        detailHost.hidden = false;
+        detailHost.textContent = 'بنحمّل بيانات العميل…';
+        var renderDetail = function (det) {
+          detailHost.textContent = '';
+          var lines = [];
+          lines.push('مسجل من: ' + (c.createdAt ? fmtTime(c.createdAt) : 'غير معروف'));
+          lines.push('إجمالي الطلبات: ' + mine.length + ' · إجمالي المشتريات: ' + money(spent));
+          mine.slice(0, 10).forEach(function (o) {
+            lines.push('طلب ' + o.id + ' — ' + o.status + ' — ' + money(orderRevenue(o)));
+          });
+          if (det.addresses.length) {
+            lines.push('العناوين المحفوظة:');
+            det.addresses.forEach(function (a) {
+              lines.push('• ' + [a.governorate, a.address].filter(Boolean).join(' — '));
+            });
+          } else lines.push('مفيش عناوين محفوظة.');
+          var favNames = det.favorites.map(function (id) {
+            var pr = products.find(function (x) { return x.id === id; });
+            return pr ? pr.name : id;
+          });
+          lines.push('المفضلة: ' + (favNames.length ? favNames.join('، ') : 'فاضية'));
+          var viewedNames = (c.viewedProducts || []).map(function (id) {
+            var pr = products.find(function (x) { return x.id === id; });
+            return pr ? pr.name : id;
+          });
+          lines.push('آخر منتجات شافها: ' + (viewedNames.length ? viewedNames.join('، ') : 'مفيش'));
+          lines.forEach(function (t) { detailHost.appendChild(el('p', null, t)); });
+          var editRow = el('div', 'customer-offer-row');
+          var nameIn = document.createElement('input'); nameIn.value = c.name || '';
+          nameIn.setAttribute('aria-label', 'اسم العميل');
+          var emailIn = document.createElement('input'); emailIn.value = c.email || '';
+          emailIn.setAttribute('aria-label', 'إيميل العميل');
+          var phoneIn = document.createElement('input'); phoneIn.value = c.phone || '';
+          phoneIn.setAttribute('aria-label', 'موبايل العميل');
+          [['الاسم', nameIn], ['الإيميل', emailIn], ['الموبايل', phoneIn]].forEach(function (f) {
+            var lab = el('label', 'field', f[0]); lab.appendChild(f[1]); editRow.appendChild(lab);
+          });
+          var saveInfo = el('button', 'btn small', 'حفظ بيانات العميل'); saveInfo.type = 'button';
+          saveInfo.addEventListener('click', function () {
+            saveInfo.disabled = true;
+            cloud.admin.updateCustomer(c.uid, { name: nameIn.value.trim(),
+              email: emailIn.value.trim(), phone: phoneIn.value.trim() })
+              .then(function () {
+                c.name = nameIn.value.trim(); c.email = emailIn.value.trim();
+                c.phone = phoneIn.value.trim();
+                toast('اتحفظت بيانات ' + (c.name || 'العميل')); renderCustomers();
+              }).catch(function () { saveInfo.disabled = false; toast('الحفظ مكملش'); });
+          });
+          editRow.appendChild(saveInfo);
+          var toggleDel = el('button', 'btn small ghost', c.deleted ? 'إعادة تفعيل العميل' : 'تعطيل العميل');
+          toggleDel.type = 'button';
+          toggleDel.addEventListener('click', function () {
+            cloud.admin.setCustomerDeleted(c.uid, !c.deleted).then(function () {
+              c.deleted = !c.deleted;
+              toast(c.deleted ? 'اتعطّل العميل' : 'رجع العميل مفعّل');
+              renderCustomers();
+            }).catch(function () { toast('مكملش، حاول تاني'); });
+          });
+          editRow.appendChild(toggleDel);
+          detailHost.appendChild(editRow);
+        };
+        if (isCloudAdmin() && cloud.admin.customerDetails) {
+          cloud.admin.customerDetails(c.uid).then(renderDetail)
+            .catch(function () { renderDetail({ addresses: c.addresses || [], favorites: c.favorites || [] }); });
+        } else renderDetail({ addresses: c.addresses || [], favorites: c.favorites || [] });
+      });
+      card.appendChild(detailBtn);
+      detailHost.hidden = true;
+      card.appendChild(detailHost);
       var row = el('div', 'customer-offer-row');
       var pctLabel = el('label', 'field', 'خصم خاص %');
       var pct = document.createElement('input');
@@ -757,13 +873,28 @@
     }
     return 'زائر';
   }
+  function geoText(g) {
+    if (!g) return '';
+    var where = [g.city, g.region, g.country].filter(Boolean).join('، ');
+    return where ? 'الموقع التقريبي: ' + where + (g.isp ? ' · الشبكة: ' + g.isp : '') : '';
+  }
+  function deviceText(e) {
+    var d = e.deviceInfo;
+    if (d) return [d.model || d.type, d.os, d.browser, d.screen ? 'شاشة ' + d.screen : '']
+      .filter(Boolean).join(' · ');
+    return e.device || '';
+  }
   function personMeta(e) {
     var bits = [];
     var phone = e.personPhone || '';
     if (!phone && e.uid) { var c = customers.find(function (x){return x.uid===e.uid;}); if (c) phone = c.phone || ''; }
     if (phone) bits.push(phone);
-    if (e.device) bits.push(e.device);
-    if (e.sourceLabel || e.source) bits.push('من ' + (e.sourceLabel || e.source));
+    if (e.personEmail) bits.push(e.personEmail);
+    var dev = deviceText(e); if (dev) bits.push(dev);
+    var geo = geoText(e.geo); if (geo) bits.push(geo);
+    if (e.sourceLabel || e.source) bits.push('جاي من: ' + (e.sourceLabel || e.source));
+    if (e.sessionStart) bits.push('دخل من ' + fmtTime(e.sessionStart));
+    if (e.pagesViewed) bits.push('شاف ' + e.pagesViewed + ' صفحة في الجلسة');
     return bits.join(' · ');
   }
   function fmtTime(iso) {
@@ -793,7 +924,7 @@
       onlineNow.forEach(function (o) {
         var row = el('div', 'activity-row online');
         row.appendChild(el('strong', null, personAr(o)));
-        row.appendChild(el('span', null, 'موجود دلوقتي في: ' + pageAr(o)));
+        row.appendChild(el('span', null, (o.action || 'موجود دلوقتي في: ' + pageAr(o)) + ' — الصفحة: ' + pageAr(o)));
         row.appendChild(el('small', null, personMeta(o)));
         onlineHost.appendChild(row);
       });
@@ -1001,7 +1132,7 @@
     [['مبيعات النهارده', money(sum(today)) + ' · ' + today.length + ' طلب'],
      ['مبيعات الشهر', money(sum(month)) + ' · ' + month.length + ' طلب'],
      ['إجمالي المبيعات', money(sum(valid)) + ' · ' + valid.length + ' طلب'],
-     ['طلبات جديدة مستنية', String(orders.filter(function (o) { return o.status === 'جديد' && !o.seen; }).length)]
+     ['طلبات جديدة مستنية', String(orders.filter(function (o) { return o.status === 'تم طلبه' && !o.seen; }).length)]
     ].forEach(function (r) {
       var d = el('div', 'stat');
       d.appendChild(el('b', null, r[1]));
@@ -1175,7 +1306,7 @@
         var ids = list.map(function (o) { return o.id; });
         if (seenOrderIds) {
           list.filter(function (o) {
-            return seenOrderIds.indexOf(o.id) === -1 && o.status === 'جديد';
+            return seenOrderIds.indexOf(o.id) === -1 && o.status === 'تم طلبه';
           }).forEach(function (o) { toast('طلب جديد ' + o.id + ' من ' + o.customer.name); });
         }
         seenOrderIds = ids;

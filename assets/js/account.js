@@ -11,6 +11,36 @@
     return c;
   }
 
+  // تتبع الطلب زي أمازون: عنوان المرحلة الحالي كبير، رسالة تحتها،
+  // وخط أفقي بدوائر وعلامات صح والمراحل اللي خلصت مليانة دهبي.
+  function statusTrack(status) {
+    var stages = MazijCloud.orderStages || ['تم طلبه', 'تم استلام الطلب', 'تم الشحن', 'خرج للتوصيل', 'تم التوصيل'];
+    var info = MazijCloud.stageInfo ? MazijCloud.stageInfo(status)
+      : { title: MazijCloud.statusAr(status), message: '', index: stages.indexOf(MazijCloud.statusAr(status)) };
+    var wrap = el('div', 'track-box');
+    if (info.title === 'ملغي') {
+      wrap.appendChild(el('h3', 'track-title', 'الطلب ملغي'));
+      wrap.appendChild(el('p', 'track-msg', info.message || 'الطلب ده اتلغى.'));
+      return wrap;
+    }
+    var idx = Math.max(0, info.index);
+    wrap.appendChild(el('h3', 'track-title', info.title));
+    if (info.message) wrap.appendChild(el('p', 'track-msg', info.message));
+    var track = el('div', 'track-line');
+    track.setAttribute('role', 'list');
+    track.setAttribute('aria-label', 'مراحل الطلب: ' + info.title);
+    stages.forEach(function (st, i) {
+      var step = el('div', 'track-step' + (i <= idx ? ' done' : '') + (i === idx ? ' current' : ''));
+      step.setAttribute('role', 'listitem');
+      var dot = el('span', 'track-dot');
+      if (i <= idx) dot.appendChild(UI.icon('ri-check-line'));
+      step.appendChild(dot);
+      step.appendChild(el('span', 'track-label', st));
+      track.appendChild(step);
+    });
+    wrap.appendChild(track);
+    return wrap;
+  }
   function renderTracking(parent) {
     var c = card('تابع طلبك');
     c.id = 'track';
@@ -37,8 +67,9 @@
         var row = el('div', 'order-row');
         var head = el('div', 'head');
         head.appendChild(el('span', null, 'طلب ' + o.id));
-        head.appendChild(el('span', 'status-chip', o.status || 'جديد'));
+        head.appendChild(el('span', 'status-chip', MazijCloud.statusAr(o.status || 'تم طلبه')));
         row.appendChild(head);
+        row.appendChild(statusTrack(o.status));
         (o.items || []).forEach(function (i) {
           row.appendChild(el('p', null, '• ' + i.name + (i.variant ? ' (' + i.variant + ')' : '') + ' × ' + i.qty));
         });
@@ -57,38 +88,86 @@
   }
   function renderNotifications(parent) {
     var c = card('إشعاراتي');
+    c.id = 'notifications';
+    var actions = el('div', 'notif-actions');
+    var readAll = el('button', 'btn small ghost', 'تعليم الكل كمقروء');
+    var delAll = el('button', 'btn small ghost danger', 'حذف كل الإشعارات');
+    readAll.type = 'button'; delAll.type = 'button';
+    actions.appendChild(readAll); actions.appendChild(delAll);
+    c.appendChild(actions);
     var body = el('div', null, 'بنحمّل إشعاراتك…');
     c.appendChild(body);
     parent.appendChild(c);
-    var notifList = null, orderList = null, cleanedKey = '';
+    var notifList = null, orderList = null, cleanedKey = '', current = [];
+    function refreshAfter(promise, msg) {
+      promise.then(function () { if (msg) UI.toast(msg); })
+        .catch(function () { UI.toast('مكملش، حاول تاني'); });
+    }
+    readAll.addEventListener('click', function () {
+      if (!current.length) return;
+      refreshAfter(MazijCloud.markNotificationsRead(current), 'اتعلمت كل الإشعارات كمقروءة');
+    });
+    delAll.addEventListener('click', function () {
+      if (!current.length) return;
+      if (!delAll.dataset.armed) {
+        delAll.dataset.armed = '1'; delAll.textContent = 'متأكد؟ اضغط تاني لحذف الكل';
+        setTimeout(function () { delete delAll.dataset.armed; delAll.textContent = 'حذف كل الإشعارات'; }, 4000);
+        return;
+      }
+      delete delAll.dataset.armed; delAll.textContent = 'حذف كل الإشعارات';
+      refreshAfter(MazijCloud.deleteNotifications(current), 'اتحذفت كل الإشعارات');
+    });
     function draw() {
       if (!notifList) return;
       var list = notifList;
       if (orderList) {
         var live = {};
-        orderList.forEach(function (o) {
-          if (o.status !== 'تم التسليم' && o.status !== 'ملغي') live[o.id] = true;
-        });
+        orderList.forEach(function (o) { live[o.id] = true; });
+        // إشعار طلب اتحذف (من العميل أو الأدمن) يختفي فورًا من العرض
+        // ويتمسح من القاعدة في الخلفية.
+        var orphans = list.filter(function (n) { return n.orderId && !live[n.orderId]; });
         list = list.filter(function (n) { return !n.orderId || live[n.orderId]; });
-        var key = notifList.map(function (n) { return n.id; }).join(',') + '|' +
-          orderList.map(function (o) { return o.id + ':' + o.status; }).join(',');
-        if (key !== cleanedKey) {
+        var key = orphans.map(function (n) { return n.id; }).join(',');
+        if (key && key !== cleanedKey) {
           cleanedKey = key;
-          MazijCloud.cleanupNotifications(notifList, orderList);
+          MazijCloud.deleteNotifications(orphans).catch(function () {});
         }
       }
+      current = list;
       body.textContent = '';
       var unread = list.filter(function (n) { return !n.read; }).length;
-      if (unread) body.appendChild(el('p', 'stock-low', 'عندك ' + unread + ' إشعار جديد'));
-      if (!list.length) { body.appendChild(el('p', null, 'لسه مفيش إشعارات. تأكيد طلبك وتغيير حالته هيوصلوك هنا.')); return; }
+      readAll.disabled = !list.length; delAll.disabled = !list.length;
+      if (unread) body.appendChild(el('p', 'stock-low', 'عندك ' + unread + ' إشعار غير مقروء'));
+      if (!list.length) {
+        body.appendChild(el('p', null, 'لسه مفيش إشعارات. تأكيد طلبك وتغيير حالته هيوصلوك هنا.'));
+        return;
+      }
       list.forEach(function (n) {
         var row = el('div', 'order-row' + (n.read ? '' : ' notif-unread'));
         row.appendChild(el('p', null, n.text || ''));
+        if (n.orderId) row.appendChild(el('small', null, 'طلب ' + n.orderId + ' — ' + n.status));
         var when = n.updatedAt || n.createdAt;
         if (when) row.appendChild(el('small', null, new Date(when).toLocaleString('ar-EG')));
+        var rowActions = el('div', 'notif-actions');
+        var toggle = el('button', 'btn small ghost', n.read ? 'تعليم كغير مقروء' : 'تعليم كمقروء');
+        toggle.type = 'button';
+        toggle.addEventListener('click', function () {
+          toggle.disabled = true;
+          refreshAfter(n.read
+            ? MazijCloud.markNotificationsUnread([n])
+            : MazijCloud.markNotificationsRead([n]),
+            n.read ? 'بقى غير مقروء' : 'اتعلم كمقروء');
+        });
+        var del = el('button', 'btn small ghost danger', 'حذف الإشعار');
+        del.type = 'button';
+        del.addEventListener('click', function () {
+          del.disabled = true;
+          refreshAfter(MazijCloud.deleteNotifications([n]), 'اتحذف الإشعار');
+        });
+        rowActions.appendChild(toggle); rowActions.appendChild(del);
+        row.appendChild(rowActions);
         body.appendChild(row);
       });
-      if (unread) setTimeout(function () { MazijCloud.markNotificationsRead(list); }, 2500);
     }
     MazijCloud.watchNotifications(function (list) { notifList = list; draw(); });
     MazijCloud.watchMyOrders(function (list) { orderList = list; draw(); });
@@ -281,20 +360,9 @@
         var row = el('div', 'order-row');
         var head = el('div', 'head');
         head.appendChild(el('span', null, 'طلب ' + o.id));
-        head.appendChild(el('span', 'status-chip', o.status || 'جديد'));
+        head.appendChild(el('span', 'status-chip', MazijCloud.statusAr(o.status || 'تم طلبه')));
         row.appendChild(head);
-        var steps = ['جديد', 'تم تأكيد الديبوزيت', 'جاري التجهيز', 'تم الشحن', 'تم التسليم'];
-        if (o.status === 'ملغي') {
-          row.appendChild(el('p', 'stock-low', 'الطلب ملغي'));
-        } else {
-          var idx = Math.max(0, steps.indexOf(o.status || 'جديد'));
-          var track = el('div', 'status-track');
-          steps.forEach(function (st, i) {
-            var step = el('span', 'status-step' + (i <= idx ? ' done' : ''), st);
-            track.appendChild(step);
-          });
-          row.appendChild(track);
-        }
+        row.appendChild(statusTrack(o.status));
         var date = o.createdAt ? new Date(o.createdAt).toLocaleDateString('ar-EG',
           { day: 'numeric', month: 'long', year: 'numeric' }) : '';
         if (date) row.appendChild(el('p', null, date));
@@ -308,25 +376,30 @@
           'الإجمالي: ' + money((t.net != null ? t.net : t.subtotal || 0) + (t.shipping || 0)) +
           ' — الديبوزيت: ' + money(t.deposit || 0) +
           ' — الباقي عند الاستلام: ' + money(t.remaining || 0)));
-        var delOrder = el('button', 'btn small ghost', 'حذف الطلب');
-        delOrder.type = 'button'; delOrder.style.marginTop = '10px';
-        delOrder.addEventListener('click', function () {
-          if (!delOrder.dataset.armed) {
-            delOrder.dataset.armed = '1';
-            delOrder.textContent = 'متأكد؟ اضغط تاني للحذف';
-            setTimeout(function () { delete delOrder.dataset.armed; delOrder.textContent = 'حذف الطلب'; }, 4000);
-            return;
-          }
-          delOrder.disabled = true;
-          MazijCloud.deleteMyOrder(o).then(function () {
-            UI.toast('اتحذف الطلب ' + o.id);
-          }).catch(function () {
-            delOrder.disabled = false; delete delOrder.dataset.armed;
-            delOrder.textContent = 'حذف الطلب';
-            UI.toast('الحذف مكملش، حاول تاني');
+        if (MazijCloud.canCancelOrder(o.status)) {
+          var delOrder = el('button', 'btn small ghost danger', 'إلغاء الطلب');
+          delOrder.type = 'button'; delOrder.style.marginTop = '10px';
+          delOrder.addEventListener('click', function () {
+            if (!delOrder.dataset.armed) {
+              delOrder.dataset.armed = '1';
+              delOrder.textContent = 'متأكد؟ اضغط تاني لإلغاء الطلب';
+              setTimeout(function () { delete delOrder.dataset.armed; delOrder.textContent = 'إلغاء الطلب'; }, 4000);
+              return;
+            }
+            delOrder.disabled = true;
+            MazijCloud.deleteMyOrder(o).then(function () {
+              UI.toast('اتلغى الطلب ' + o.id);
+            }).catch(function (err) {
+              delOrder.disabled = false; delete delOrder.dataset.armed;
+              delOrder.textContent = 'إلغاء الطلب';
+              UI.toast((err && err.message) || 'الإلغاء مكملش، حاول تاني');
+            });
           });
-        });
-        row.appendChild(delOrder);
+          row.appendChild(delOrder);
+        } else if (o.status !== 'ملغي' && o.status !== 'تم التوصيل') {
+          row.appendChild(el('p', 'tnote',
+            'الإلغاء مش متاح بعد وصول الطلب لشركة الشحن. لو فيه مشكلة كلمنا واتساب وهنساعدك.'));
+        }
         body.appendChild(row);
       });
     });
@@ -343,7 +416,12 @@
       parent.appendChild(offer);
     }
     var c = card('بياناتي');
-    c.appendChild(el('p', null, (profile.name || user.displayName || '') + ' — ' + (user.email || '')));
+    var who = [profile.name || user.displayName || 'عميل مَزيج',
+      profile.phone || MazijCloud.syntheticPhone(user.email || '') || '',
+      (user.email && !MazijCloud.syntheticPhone(user.email)) ? user.email : '']
+      .filter(Boolean).join(' — ');
+    c.appendChild(el('p', null, who));
+    if (profile.loading) c.appendChild(el('p', 'tnote', 'بنكمّل تحميل بياناتك…'));
     var form = el('form', 'form-grid');
     var nameLabel = el('label', 'field', 'الاسم');
     var nameInput = el('input'); nameInput.value = profile.name || user.displayName || '';
@@ -409,8 +487,8 @@
     var user = MazijCloud.user();
     if (!user) { renderGuest(); return; }
     host.textContent = '';
-    renderNotifications(host);
     renderProfile(host, user, MazijCloud.profile() || {});
+    renderNotifications(host);
     renderOrders(host);
     renderTracking(host);
     renderFavorites(host);

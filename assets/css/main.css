@@ -1108,3 +1108,25 @@ section.block,.group-head,[id]{scroll-margin-top:92px}
 .notif-unread{border-color:rgba(212,175,55,.6)}
 .product-page{padding:28px 0 10px}
 .product-page .modal-grid{align-items:start}
+
+.notif-btn{position:relative}
+.notif-count{position:absolute;top:-4px;inset-inline-end:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#e5484d;color:#fff;font-size:.72rem;font-weight:900;display:flex;align-items:center;justify-content:center}
+.notif-count[hidden]{display:none}
+.notif-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.notif-actions .btn{min-height:40px}
+
+/* تتبع الطلب — عنوان كبير + رسالة + خط مراحل بهوية مَزيج الدهبي */
+.track-box{background:var(--bg2);border:1px solid var(--line-soft);border-radius:16px;padding:18px 14px 14px;margin:12px 0;text-align:center}
+.track-title{margin:0;font-size:1.35rem;font-weight:900;color:var(--ink)}
+.track-msg{margin:6px 0 18px;color:var(--muted);font-weight:700}
+.track-line{display:flex;direction:rtl;padding:0 4px}
+.track-step{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;position:relative;min-width:0}
+.track-step::before{content:'';position:absolute;top:13px;inset-inline-start:-50%;width:100%;height:4px;border-radius:4px;background:var(--line)}
+.track-step:first-child::before{display:none}
+.track-step.done::before{background:var(--gold)}
+.track-dot{width:28px;height:28px;border-radius:50%;border:3px solid var(--line);background:var(--bg2);display:flex;align-items:center;justify-content:center;position:relative;z-index:1;color:#171205;font-size:16px;font-weight:900}
+.track-step.done .track-dot{background:var(--gold);border-color:var(--gold)}
+.track-step.current .track-dot{box-shadow:0 0 0 5px rgba(212,175,55,.22)}
+.track-label{font-size:.78rem;font-weight:700;color:var(--faint);line-height:1.5}
+.track-step.done .track-label{color:var(--ink);font-weight:900}
+@media(max-width:480px){.track-label{font-size:.68rem}.track-title{font-size:1.15rem}}

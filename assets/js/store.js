@@ -1,8 +1,28 @@
 // طبقة البيانات — منفصلة عن DOM. تعمل محليًا، وجاهزة للربط بـSupabase من config.js
 (function () {
   var K = { products: 'mazij_products_v1', sections: 'mazij_sections_v1', settings: 'mazij_settings_v1', orders: 'mazij_orders_v1', cart: 'mazij_cart_v1' };
-  var DEFAULT_SETTINGS = { shipping: 120, shippingMitSalsil: 10, shippingDakahlia: 60, shippingOutside: 120, freeAbove: 3000, depositNormal: 120, depositPercent: 20, offerText: 'خصم 10% محسوب في أسعار كل المنتجات — التوصيل من يوم إلى 3 أيام لكل المحافظات',
-    policyText: 'الاستبدال والاسترجاع خلال 14 يوم من الاستلام للمنتج المقفول بحالته الأصلية، واستبدال فوري للمنتج المعيب، بالتواصل معنا على واتساب.' };
+  var DEFAULT_SETTINGS = {
+    shipping: 120, shippingMitSalsil: 10, shippingDakahlia: 60, shippingOutside: 120,
+    freeAbove: 3000, depositNormal: 120, depositPercent: 20,
+    offerEnabled: true, offerPercent: 10, offerLabel: 'خصم الافتتاح',
+    offerText: 'خصم 10% محسوب في أسعار كل المنتجات — التوصيل من يوم إلى 3 أيام لكل المحافظات',
+    announcementEnabled: true, announcementText: '',
+    shopName: 'مَزيج', slogan: 'اختياراتك في مكان واحد',
+    shopAddress: 'ميت سلسيل، ميدان المحطة، خلف قهوة السعيد حمزة',
+    shopHours: 'يوميًا من 3 عصرًا إلى 12 مساءً',
+    shopPhone: '01093159368', whatsappNumber: '201093159368',
+    facebookUrl: 'https://www.facebook.com/share/1br5ugRSxT/',
+    instagramUrl: 'https://www.instagram.com/mazeej56',
+    tiktokUrl: 'https://www.tiktok.com/@mazzeg6',
+    deliveryDaysText: 'من يوم إلى 3 أيام', returnDays: 14,
+    pickupEnabled: true, depositEnabled: true,
+    depositWalletNumber: '01093159368', depositInstapayNumber: '01093159368',
+    payCod: true, payWallet: true, payInstapay: true,
+    testerPackEnabled: true, testerPack5Price: 150, testerPack10Price: 300, testerPackCount: 6,
+    lowStockThreshold: 3, heroVideoEnabled: true,
+    orderDoneText: 'هنأكد طلبك معاك على رقم تلفونك. تقدر تتابع حالة طلبك برقم الطلب ورقم موبايلك من صفحة حسابي، أو تبعتلنا تأكيد واتساب.',
+    policyText: 'الاستبدال والاسترجاع خلال 14 يوم من الاستلام للمنتج المقفول بحالته الأصلية، واستبدال فوري للمنتج المعيب، بالتواصل معنا على واتساب.'
+  };
   function read(key, fallback) {
     try { var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
     catch (e) { return fallback; }
@@ -17,7 +37,21 @@
     if (!path || /^(https?:|data:|\/)/.test(path)) return path;
     return window.MAZIJ_BASE + path.replace(/\.webp$/, '.svg');
   };
-  window.MazijSale = function (price) { return Math.round(Number(price) * 0.9); };
+  window.MazijOffer = function () {
+    var st = {};
+    try { st = JSON.parse(localStorage.getItem(K.settings) || '{}'); } catch (e) {}
+    var enabled = st.offerEnabled !== false;
+    var percent = Number(st.offerPercent);
+    if (!isFinite(percent)) percent = 10;
+    percent = Math.max(0, Math.min(90, percent));
+    if (percent === 0) enabled = false;
+    return { enabled: enabled, percent: percent,
+      label: String(st.offerLabel || 'خصم الافتتاح') };
+  };
+  window.MazijSale = function (price) {
+    var o = window.MazijOffer();
+    return o.enabled ? Math.round(Number(price) * (100 - o.percent) / 100) : Math.round(Number(price));
+  };
   window.MazijStore = {
     keys: K,
     validFullName: function (name) {
@@ -62,6 +96,7 @@
     },
     calcTotals: function (subtotal, discount, zone, payDeposit) {
       var s = this.getSettings();
+      if (s.depositEnabled === false) payDeposit = false;
       discount = Math.min(discount || 0, subtotal);
       var net = subtotal - discount;
       if (zone === 'pickup') {

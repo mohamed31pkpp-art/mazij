@@ -124,12 +124,36 @@
     }, 60000);
   }
 
-  // حالات الطلب في الواجهة عربي؛ الـRPC بيكتب 'new' للطلب الجديد
-  var DONE_STATUSES = ['تم التسليم', 'ملغي'];
-  function statusAr(s) { return (!s || s === 'new') ? 'جديد' : s; }
+  // حالات الطلب الخمسة اللي العميل بيشوفها، بالترتيب اللي حدده محمد.
+  var ORDER_STAGES = ['تم طلبه', 'تم استلام الطلب', 'تم الشحن', 'خرج للتوصيل', 'تم التوصيل'];
+  var STAGE_MESSAGES = {
+    'تم طلبه': 'استلمنا طلبك وهنأكده معاك بالتليفون.',
+    'تم استلام الطلب': 'بنجهز طلبك دلوقتي عشان يطلع للشحن.',
+    'تم الشحن': 'وصلت الشحنة إلى شركة الشحن.',
+    'خرج للتوصيل': 'الشحنة خرجت للتوصيل، خليك قريب من تلفونك.',
+    'تم التوصيل': 'تم توصيل طلبك، نورتنا في مَزيج!',
+    'ملغي': 'الطلب ده اتلغى.'
+  };
+  var DONE_STATUSES = ['تم التوصيل', 'ملغي'];
+  function statusAr(s) {
+    s = String(s || '').trim();
+    if (!s || s === 'new' || s === 'جديد' || s === 'تم الطلب') return 'تم طلبه';
+    if (s === 'تم تأكيد الديبوزيت' || s === 'جاري التجهيز' || s === 'تم استلام الطلب') return 'تم استلام الطلب';
+    if (s === 'تم الشحن' || s === 'وصل لشركة الشحن') return 'تم الشحن';
+    if (s === 'خرج للتوصيل') return 'خرج للتوصيل';
+    if (s === 'تم التسليم' || s === 'تم التوصيل') return 'تم التوصيل';
+    return s;
+  }
+  function stageIndex(s) { return ORDER_STAGES.indexOf(statusAr(s)); }
+  function canCancel(s) { var i = stageIndex(s); return i === 0 || i === 1; }
   function notifText(orderId, status) {
     status = statusAr(status);
-    if (status === 'جديد') return 'تم تسجيل طلبك ' + orderId + ' بنجاح، وهنأكده معاك بالتليفون.';
+    if (status === 'تم طلبه') return 'تم تسجيل طلبك ' + orderId + ' بنجاح، وهنأكده معاك بالتليفون.';
+    if (status === 'تم استلام الطلب') return 'استلمنا طلبك ' + orderId + ' وبنجهزه ليك.';
+    if (status === 'تم الشحن') return 'طلبك ' + orderId + ' تم شحنه، ووصلت الشحنة إلى شركة الشحن.';
+    if (status === 'خرج للتوصيل') return 'طلبك ' + orderId + ' خرج للتوصيل، خليك قريب من تلفونك.';
+    if (status === 'تم التوصيل') return 'طلبك ' + orderId + ' خلص وتم توصيله. نورتنا في مَزيج!';
+    if (status === 'ملغي') return 'طلبك ' + orderId + ' اتلغى.';
     return 'حالة طلبك ' + orderId + ' بقت: ' + status;
   }
 
@@ -225,6 +249,7 @@
       deleted: Boolean(r.deleted), lastVisit: r.last_visit || null,
       viewedProducts: Array.isArray(r.viewed_products) ? r.viewed_products : [],
       createdAt: r.created_at || '',
+      deviceInfo: r.device_info || null,
       addresses: addresses || [], favorites: favorites || []
     };
   }
@@ -260,6 +285,9 @@
       productId: r.product_id || '', productName: utm.productName || '',
       orderId: r.order_id || '', device: r.device || '',
       source: r.source || 'direct', sourceLabel: utm.sourceLabel || r.source || '',
+      deviceInfo: utm.deviceInfo || null, geo: utm.geo || null,
+      action: utm.action || '', sessionStart: utm.sessionStart || '',
+      pagesViewed: utm.pagesViewed || 0, referrer: utm.referrer || '',
       day: r.day || String(r.created_at || '').slice(0, 10),
       createdAt: r.created_at || ''
     };
@@ -269,7 +297,7 @@
     return {
       id: r.id, orderId: r.order_id, status: status,
       text: notifText(r.order_id, status),
-      read: Boolean(r.read), createdAt: r.created_at, updatedAt: r.created_at
+      read: Boolean(r.read), createdAt: r.created_at, updatedAt: r.updated_at || r.created_at
     };
   }
   function throwIf(error) { if (error) throw error; }
@@ -390,6 +418,15 @@
 
   var api = {
     configured: configured,
+    orderStages: ORDER_STAGES,
+    stageMessages: STAGE_MESSAGES,
+    stageInfo: function (status) {
+      var title = statusAr(status);
+      return { title: title, message: STAGE_MESSAGES[title] || '',
+        index: ORDER_STAGES.indexOf(title) };
+    },
+    statusAr: statusAr,
+    canCancelOrder: canCancel,
     ready: ready,
     productsReady: productsReady,
     user: function () { return user; },
@@ -534,8 +571,8 @@
           items: items.map(function (i) {
             return { name: i.name, variant: i.variant || '', qty: i.qty, price: i.price };
           }),
-          total: num(d.total), deposit: 0,
-          remaining: num(d.total), deliveryMethod: 'توصيل'
+          total: num(d.total), deposit: num(d.deposit_amount),
+          remaining: d.remaining != null ? num(d.remaining) : Math.max(0, num(d.total) - num(d.deposit_amount)), deliveryMethod: 'توصيل'
         };
       });
     },
@@ -550,7 +587,9 @@
             if (res.error) { fn([]); return; }
             var seen = {}, list = [];
             (res.data || []).map(notifFromRow).forEach(function (n) {
-              if (DONE_STATUSES.indexOf(n.status) !== -1) return;
+              // إشعار واحد لكل طلب: الأحدث بس، وبيتحدث مكانه مع كل حالة.
+              // إشعار اكتمال الطلب يفضل ظاهر لحد ما العميل يعمله مقروء
+              // بنفسه (وقتها بيتمسح) أو يحذفه يدويًا — مش بيختفي لوحده.
               if (n.orderId) {
                 if (seen[n.orderId]) return;
                 seen[n.orderId] = true;
@@ -573,27 +612,49 @@
         sb.removeChannel(channel);
       };
     },
-    // حذف إشعارات طلبات اتحذفت أو انتهت — RLS بتسمح للعميل بتحديث إشعاراته
-    // بس، فبنعلّمها مقروءة بدل الحذف، والعرض بيخفي المنتهي أصلًا.
+    // إشعارات طلبات اتحذفت (من العميل أو الأدمن) لازم تختفي: بنحذف
+    // اليتيمة فعليًا من القاعدة، مش بنخفيها من العرض بس.
     cleanupNotifications: function (notifs, orders) {
       if (!sb || !customerId || !orders) return Promise.resolve();
       var live = {};
-      orders.forEach(function (o) {
-        if (DONE_STATUSES.indexOf(o.status) === -1) live[o.id] = true;
-      });
+      orders.forEach(function (o) { live[o.id] = true; });
       var junk = (notifs || []).filter(function (n) {
-        return n.orderId && !live[n.orderId] && !n.read;
+        return n.orderId && !live[n.orderId];
       });
       if (!junk.length) return Promise.resolve();
-      return api.markNotificationsRead(junk).catch(function () {});
+      return api.deleteNotifications(junk).catch(function () {});
     },
+    // تعليم مقروء: إشعار الطلب المنتهي (تم التوصيل/ملغي) بيتمسح لما
+    // العميل يعمله مقروء بنفسه، وباقي الإشعارات بتفضل في الصفحة مقروءة.
     markNotificationsRead: function (list) {
       if (!sb || !customerId) return Promise.resolve();
-      var ids = (list || []).filter(function (n) { return !n.read; })
-        .map(function (n) { return n.id; });
+      var done = [], rest = [];
+      (list || []).forEach(function (n) {
+        if (DONE_STATUSES.indexOf(n.status) !== -1) done.push(n);
+        else if (!n.read) rest.push(n);
+      });
+      var jobs = [];
+      if (done.length) jobs.push(api.deleteNotifications(done));
+      if (rest.length) {
+        jobs.push(sb.from('notifications').update({ read: true })
+          .in('id', rest.map(function (n) { return n.id; }))
+          .then(function (res) { throwIf(res.error); }));
+      }
+      return Promise.all(jobs).then(function () {});
+    },
+    markNotificationsUnread: function (list) {
+      if (!sb || !customerId) return Promise.resolve();
+      var ids = (list || []).map(function (n) { return n.id; });
       if (!ids.length) return Promise.resolve();
-      return sb.from('notifications').update({ read: true }).in('id', ids)
-        .then(function () {});
+      return sb.from('notifications').update({ read: false }).in('id', ids)
+        .then(function (res) { throwIf(res.error); });
+    },
+    deleteNotifications: function (list) {
+      if (!sb || !customerId) return Promise.resolve();
+      var ids = (list || []).map(function (n) { return n.id; });
+      if (!ids.length) return Promise.resolve();
+      return sb.from('notifications').delete().in('id', ids)
+        .then(function (res) { throwIf(res.error); });
     },
     checkCoupon: function (code, subtotal) {
       if (!sb) return Promise.reject(new Error('not-configured'));
@@ -689,7 +750,7 @@
         var newId = res.data;
         if (!newId) throw new Error('تسجيل الطلب مكملش');
         order.id = newId;
-        order.status = 'جديد';
+        order.status = 'تم طلبه';
         if (!user) {
           var list = pendingOrders();
           list.push({ id: newId, phone: cust.phone || '' });
@@ -721,7 +782,10 @@
           personPhone: ev.personPhone ||
             (profile && profile.phone) || (user && syntheticPhone(user.email)) || '',
           personEmail: ev.personEmail || '',
-          productName: ev.productName || ''
+          productName: ev.productName || '',
+          deviceInfo: ev.deviceInfo || null, geo: ev.geo || null,
+          action: ev.action || '', sessionStart: ev.sessionStart || '',
+          pagesViewed: ev.pagesViewed || 0, referrer: ev.referrer || ''
         })
       };
       return sb.from('analytics_events').insert(row)
@@ -738,10 +802,23 @@
           (user ? ((profile && profile.name) || user.displayName || 'عميل مسجل') : 'زائر'),
         page: page || extra.page || '',
         page_name_ar: extra.pageTitle || '',
-        device: extra.device || ''
+        device: extra.device || '',
+        details: clean({
+          personPhone: extra.personPhone || '', personEmail: extra.personEmail || '',
+          deviceInfo: extra.deviceInfo || null, geo: extra.geo || null,
+          action: extra.action || '', source: extra.source || '',
+          sourceLabel: extra.sourceLabel || '', referrer: extra.referrer || '',
+          utmMedium: extra.utmMedium || '', utmCampaign: extra.utmCampaign || '',
+          sessionStart: extra.sessionStart || '', pagesViewed: extra.pagesViewed || 0,
+          customerId: customerId || null
+        })
       };
-      return sb.from('presence_sessions').insert(row)
-        .then(function () {}, function () {});
+      return sb.from('presence_sessions').insert(row).then(function (res) {
+        if (res.error) { // عمود details لسه ما اتنفذش في القاعدة: نبضة أساسية
+          var basic = Object.assign({}, row); delete basic.details;
+          return sb.from('presence_sessions').insert(basic);
+        }
+      }).then(function () {}, function () {});
     },
     watchMaintenance: function (fn) {
       if (!sb) { fn(false); return function () {}; }
@@ -784,9 +861,19 @@
           if (profile) profile.viewedProducts = patch.viewed_products;
         }
       }
+      var devInfo = window.MazijAnalytics && MazijAnalytics.deviceInfo
+        ? MazijAnalytics.deviceInfo() : null;
+      if (devInfo) patch.device_info = devInfo;
       if (!Object.keys(patch).length) return Promise.resolve();
       return sb.from('customers').update(patch).eq('id', customerId)
-        .then(function () {}, function () {});
+        .then(function (res) {
+          if (res.error && patch.device_info) { // العمود لسه ما اتنفذش
+            delete patch.device_info;
+            if (Object.keys(patch).length) {
+              return sb.from('customers').update(patch).eq('id', customerId);
+            }
+          }
+        }).then(function () {}, function () {});
     },
     // أدوات الداشبورد
     admin: {
@@ -878,10 +965,17 @@
                 var key = r.visitor_id || String(r.session_id || '').split(':')[0];
                 if (byVisitor[key]) return;
                 byVisitor[key] = true;
+                var d = r.details || {};
                 online.push({
                   sessionId: r.session_id, visitorId: r.visitor_id,
                   personName: r.user_name || 'زائر', page: r.page || '',
                   pageTitle: r.page_name_ar || '', device: r.device || '',
+                  personPhone: d.personPhone || '', personEmail: d.personEmail || '',
+                  deviceInfo: d.deviceInfo || null, geo: d.geo || null,
+                  action: d.action || '', source: d.source || '',
+                  sourceLabel: d.sourceLabel || '', referrer: d.referrer || '',
+                  sessionStart: d.sessionStart || '', pagesViewed: d.pagesViewed || 0,
+                  uid: d.customerId || null,
                   lastSeen: r.last_seen, ts: new Date(r.last_seen).getTime()
                 });
               });
@@ -994,7 +1088,7 @@
           .then(function (res) { throwIf(res.error); });
       },
       listCustomers: function () {
-        return sb.from('customers').select('*').eq('deleted', false)
+        return sb.from('customers').select('*')
           .order('created_at', { ascending: false })
           .then(function (res) {
             throwIf(res.error);
@@ -1006,6 +1100,33 @@
       deleteCustomer: function (uid) {
         return sb.from('customers').update({ deleted: true }).eq('id', uid)
           .then(function (res) { throwIf(res.error); });
+      },
+      setCustomerDeleted: function (uid, deleted) {
+        return sb.from('customers').update({ deleted: Boolean(deleted) }).eq('id', uid)
+          .then(function (res) { throwIf(res.error); });
+      },
+      updateCustomer: function (uid, patch) {
+        var row = {};
+        if (patch.name != null) row.name = patch.name;
+        if (patch.email != null) row.email = patch.email || null;
+        if (patch.phone != null) row.phone = patch.phone || null;
+        return sb.from('customers').update(row).eq('id', uid)
+          .then(function (res) { throwIf(res.error); });
+      },
+      customerDetails: function (uid) {
+        return Promise.all([
+          sb.from('customer_addresses').select('*').eq('customer_id', uid),
+          sb.from('customer_favorites').select('product_id').eq('customer_id', uid)
+        ]).then(function (res) {
+          throwIf(res[0].error); throwIf(res[1].error);
+          return {
+            addresses: (res[0].data || []).map(function (a) {
+              return { governorate: a.city || '', address: a.address || '',
+                label: a.label || '', name: a.name || '', phone: a.phone || '' };
+            }),
+            favorites: (res[1].data || []).map(function (f) { return f.product_id; })
+          };
+        });
       },
       setCustomerOffer: function (uid, discountPercent, offerNote) {
         return sb.from('customers').update({
@@ -1092,6 +1213,19 @@
     try { lastSync = Number(localStorage.getItem('mazij_products_sync_at') || 0); } catch (e) {}
     var syncFresh = !isAdminPage && lastSync && (Date.now() - lastSync < 3600 * 1000);
     if (syncFresh) {
+      // الإعدادات (العرض/الشحن) تتجاب طازجة كل مرة عشان تغيير
+      // الداشبورد يظهر فورًا، والمنتجات من الكاش زي ما هي.
+      sb.from('store_settings').select('key,value').then(function (res) {
+        if (!res.error && res.data && res.data.length) {
+          var settings = {};
+          res.data.forEach(function (r) { settings[r.key] = r.value; });
+          if (settings.sections) MazijStore.saveSections(settings.sections);
+          var copy = Object.assign({}, settings);
+          delete copy.sections; delete copy.maintenance;
+          MazijStore.saveSettings(Object.assign({}, MazijStore.getSettings(), copy));
+          document.dispatchEvent(new CustomEvent('mazij:settings'));
+        }
+      }).catch(function () {});
       resolveProducts(true);
     } else {
       Promise.all([
@@ -1123,6 +1257,7 @@
           delete copy.sections; delete copy.maintenance;
           MazijStore.saveSettings(Object.assign({}, MazijStore.getSettings(), copy));
         }
+        document.dispatchEvent(new CustomEvent('mazij:settings'));
         try { localStorage.setItem('mazij_products_sync_at', String(Date.now())); } catch (e) {}
         resolveProducts(true);
       }).catch(function () { resolveProducts(false); });
@@ -1159,6 +1294,22 @@
         emit(); resolveReady(null);
         return;
       }
+      // بيانات الحساب وزر الخروج يظهروا فورًا من جلسة الدخول نفسها،
+      // حتى لو تحميل صف العميل اتأخر أو فشل — مش هنسيب العميل قدام
+      // صفحة فاضية وهو مسجل دخوله.
+      if (!profile || profile.authUid !== authUser.id) {
+        var synth0 = syntheticPhone(user.email);
+        profile = {
+          uid: null, authUid: authUser.id, firebaseUid: null,
+          name: user.displayName || '', email: synth0 ? '' : (user.email || ''),
+          phone: synth0 || '', discountPercent: 0, offerNote: '',
+          deleted: false, lastVisit: null, viewedProducts: [],
+          createdAt: '', addresses: [], favorites: favLocal(), loading: true
+        };
+        customerId = null;
+      }
+      authSettled = true;
+      emit();
       var adminsReady = refreshAdmins().then(function () { watchAdmins(); });
       // مطالبة بصف العميل المرحّل (بنفس الإيميل/الموبايل) لو الـRPC موجود،
       // وبعدها قراءة الصف المرتبط بالحساب أو إنشاء صف جديد
@@ -1208,9 +1359,15 @@
           emit(); resolveReady(user);
         })
         .catch(function () {
-          // فشل تحميل البروفايل ما يوقفش الموقع: الدخول نفسه تم
+          // فشل تحميل البروفايل ما يوقفش الموقع ولا يخفي بيانات الحساب:
+          // الدخول نفسه تم، والبيانات الأساسية ظاهرة وزر الخروج موجود،
+          // وبنعيد المحاولة مرة بعد ثانيتين.
+          if (profile) profile.loading = false;
           authSettled = true;
           adminsReady.then(function () { emit(); resolveReady(user); });
+          setTimeout(function () {
+            if (user && user.uid === authUser.id && !customerId) handleUser(authUser);
+          }, 2500);
         });
     }
     sb.auth.getSession().then(function (res) {

@@ -7,7 +7,7 @@
     window.__mazijCatalogWaited = true;
     MazijCloud.productsReady.then(function () {
       var script = document.createElement('script');
-      script.src = window.MAZIJ_BASE + 'assets/js/catalog.js?v=20261219a';
+      script.src = window.MAZIJ_BASE + 'assets/js/catalog.js?v=20261219sql3';
       document.body.appendChild(script);
     });
     return;
@@ -18,14 +18,14 @@
   var products, sections;
   try {
     products = MazijStore.getProducts();
-    sections = MazijStore.getSections();
+    sections = MazijStore.getSections().filter(function (x) { return !x.hidden; });
     if (!products || !products.length) throw new Error('empty');
   } catch (e) {
     var host = document.getElementById('catalogHost') || document.getElementById('gridHost');
     if (host) {
       var box = el('div', 'error-box');
       box.appendChild(UI.icon('ri-error-warning-line'));
-      box.appendChild(el('p', null, 'حصلت مشكلة في تحميل المنتجات. حدّث الصفحة أو كلمنا واتساب على 01093159368.'));
+      box.appendChild(el('p', null, 'حصلت مشكلة في تحميل المنتجات. حدّث الصفحة أو كلمنا واتساب على ' + MazijStore.getSettings().shopPhone + '.'));
       host.appendChild(box);
     }
     return;
@@ -74,7 +74,7 @@
     return a;
   }
   function lowStock(p, body) {
-    if (p.stock != null && p.stock > 0 && p.stock <= 3) {
+    if (p.stock != null && p.stock > 0 && p.stock <= (MazijStore.getSettings().lowStockThreshold != null ? MazijStore.getSettings().lowStockThreshold : 3)) {
       body.appendChild(el('p', 'stock-low', 'باقي ' + p.stock + ' بس في المخزون'));
     }
   }
@@ -504,6 +504,13 @@
   function initPackage() {
     var grid = document.getElementById('pkgGrid');
     if (!grid) return;
+    var pkgSettings = MazijStore.getSettings();
+    var pkgCount = Math.max(1, Number(pkgSettings.testerPackCount) || 6);
+    if (pkgSettings.testerPackEnabled === false) {
+      var pkgSec = document.getElementById('tester-package');
+      if (pkgSec) pkgSec.hidden = true;
+      return;
+    }
     var names = [], genderOf = {};
     products.forEach(function (p) {
       if (p.type === 'perfume' && names.indexOf(p.name) === -1) {
@@ -520,7 +527,7 @@
       var cb = el('input'); cb.type = 'checkbox'; cb.value = name;
       cb.setAttribute('aria-label', 'اختيار ' + name + ' في الباكدج');
       cb.addEventListener('change', function () {
-        if (cb.checked && selected.length < 6) selected.push(name);
+        if (cb.checked && selected.length < pkgCount) selected.push(name);
         else if (!cb.checked) selected = selected.filter(function (n) { return n !== name; });
         refresh();
       });
@@ -531,12 +538,12 @@
     });
     function refresh() {
       document.getElementById('pkgCount').textContent =
-        'تم اختيار ' + selected.length + ' من 6';
-      document.getElementById('pkgAdd').disabled = selected.length !== 6;
+        'تم اختيار ' + selected.length + ' من ' + pkgCount;
+      document.getElementById('pkgAdd').disabled = selected.length !== pkgCount;
       names.forEach(function (name) {
         var item = labels[name];
         item.cb.checked = selected.indexOf(name) !== -1;
-        item.cb.disabled = !item.cb.checked && selected.length >= 6;
+        item.cb.disabled = !item.cb.checked && selected.length >= pkgCount;
       });
       var selHost = document.getElementById('pkgSelected');
       selHost.textContent = '';
@@ -580,12 +587,12 @@
       });
     });
     document.getElementById('pkgAdd').addEventListener('click', function () {
-      if (selected.length !== 6) return;
+      if (selected.length !== pkgCount) return;
       UI.addToCart({
         id: 'pkg-' + size + '-' + selected.slice().sort().join('|'),
-        name: 'باكدج تيستر ' + size + ' مل (6 أنواع)',
+        name: 'باكدج تيستر ' + size + ' مل (' + pkgCount + ' أنواع)',
         variant: selected.join('، '),
-        price: MazijSale(size === 10 ? 300 : 150), original: (size === 10 ? 300 : 150),
+        price: MazijSale(size === 10 ? pkgSettings.testerPack10Price : pkgSettings.testerPack5Price), original: (size === 10 ? pkgSettings.testerPack10Price : pkgSettings.testerPack5Price),
         image: BOTTLES.tester
       });
       selected = [];

@@ -24,9 +24,9 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Store", "name": "مَزيج", "alternateName": "Mazij", "slogan": "اختياراتك في مكان واحد", "url": "https://mohamed31pkpp-art.github.io/mazij/", "logo": "https://mohamed31pkpp-art.github.io/mazij/assets/img/mazij-logo.svg", "telephone": "+201093159368", "address": {"@type": "PostalAddress", "streetAddress": "ميدان المحطة، خلف قهوة السعيد حمزة", "addressLocality": "ميت سلسيل", "addressRegion": "الدقهلية", "addressCountry": "EG"}, "openingHours": "Mo-Su 15:00-24:00", "makesOffer": [{"@type": "Offer", "itemOffered": {"@type": "Product", "name": "عطور"}}, {"@type": "Offer", "itemOffered": {"@type": "Product", "name": "مسكات بليه"}}, {"@type": "Offer", "itemOffered": {"@type": "Product", "name": "ساعات"}}, {"@type": "Offer", "itemOffered": {"@type": "Product", "name": "نظارات"}}, {"@type": "Offer", "itemOffered": {"@type": "Product", "name": "محافظ"}}]}</script>
 <!-- /seo -->
 <link rel="icon" href="assets/img/mazij-logo.svg">
-<link rel="stylesheet" href="assets/css/fonts.css?v=20261219sql2">
-<link rel="stylesheet" href="assets/css/icons.css?v=20261219sql2">
-<link rel="stylesheet" href="assets/css/main.css?v=20261219sql2">
+<link rel="stylesheet" href="assets/css/fonts.css?v=20261219sql3">
+<link rel="stylesheet" href="assets/css/icons.css?v=20261219sql3">
+<link rel="stylesheet" href="assets/css/main.css?v=20261219sql3">
 </head>
 <body data-page="admin">
 <main class="wrap">
@@ -161,16 +161,7 @@
 </section>
 
 <section id="tab-settings" hidden>
-<form class="form-grid" id="settingsForm">
-<label class="field">توصيل داخل ميت سلسيل (جنيه)<input type="number" name="shippingMitSalsil" min="0" required></label>
-<label class="field">توصيل داخل الدقهلية (جنيه)<input type="number" name="shippingDakahlia" min="0" required></label>
-<label class="field">توصيل خارج الدقهلية (جنيه)<input type="number" name="shippingOutside" min="0" required></label>
-<label class="field">الشحن مجاني فوق (جنيه)<input type="number" name="freeAbove" min="0" required></label>
-<label class="field">نسبة ديبوزيت الطلبات الكبيرة (%)<input type="number" name="depositPercent" min="0" max="100" required></label>
-<label class="field full">نص العرض في أول المتجر (اتركه فارغًا لإخفائه)<input type="text" name="offerText"></label>
-<label class="field full">سياسة الاستبدال والاسترجاع<textarea name="policyText" rows="3"></textarea></label>
-<div><button class="btn" type="submit">حفظ الإعدادات</button></div>
-</form>
+<form class="form-grid" id="settingsForm"><h3 style="font-weight:900;margin:22px 0 4px;grid-column:1/-1">العرض والخصم</h3><label class="field" style="display:flex;align-items:center;gap:10px;font-weight:800"><input type="checkbox" name="offerEnabled" style="width:22px;height:22px"> العرض شغال (خصم محسوب في أسعار كل المنتجات)</label><label class="field">نسبة خصم العرض (%)<input type="number" name="offerPercent" min="0" step="any"></label><label class="field">اسم العرض (يظهر جنب السعر)<input type="text" name="offerLabel"></label><label class="field full">نص العرض في أول المتجر (اتركه فارغًا لإخفائه)<input type="text" name="offerText"></label><label class="field" style="display:flex;align-items:center;gap:10px;font-weight:800"><input type="checkbox" name="announcementEnabled" style="width:22px;height:22px"> الشريط الإعلاني أعلى الموقع شغال</label><label class="field full">نص الشريط الإعلاني (اتركه فارغًا للنص التلقائي)<input type="text" name="announcementText"></label><h3 style="font-weight:900;margin:22px 0 4px;grid-column:1/-1">الشحن والاستلام</h3><label class="field">توصيل داخل ميت سلسيل (جنيه)<input type="number" name="shippingMitSalsil" min="0" step="any"></label><label class="field">توصيل داخل الدقهلية (جنيه)<input type="number" name="shippingDakahlia" min="0" step="any"></label><label class="field">توصيل خارج الدقهلية (جنيه)<input type="number" name="shippingOutside" min="0" step="any"></label><label class="field">الشحن مجاني فوق (جنيه)<input type="number" name="freeAbove" min="0" step="any"></label><label class="field" style="display:flex;align-items:center;gap:10px;font-weight:800"><input type="checkbox" name="pickupEnabled" style="width:22px;height:22px"> الاستلام من المحل متاح</label><label class="field">مدة التوصيل (مثال: من يوم إلى 3 أيام)<input type="text" name="deliveryDaysText"></label><h3 style="font-weight:900;margin:22px 0 4px;grid-column:1/-1">الديبوزيت والدفع</h3><label class="field" style="display:flex;align-items:center;gap:10px;font-weight:800"><input type="checkbox" name="depositEnabled" style="width:22px;height:22px"> الديبوزيت الاختياري متاح</label><label class="field">نسبة ديبوزيت الطلبات الكبيرة (%)<input type="number" name="depositPercent" min="0" step="any"></label><label class="field">رقم المحفظة الإلكترونية للديبوزيت<input type="text" name="depositWalletNumber"></label><label class="field">رقم إنستا باي للديبوزيت<input type="text" name="depositInstapayNumber"></label><label class="field" style="display:flex;align-items:center;gap:10px;font-weight:800"><input type="checkbox" name="payCod" style="width:22px;height:22px"> الدفع عند الاستلام متاح</label><label class="field" style="display:flex;align-items:center;gap:10px;font-weight:800"><input type="checkbox" name="payWallet" style="width:22px;height:22px"> الدفع بالمحفظة الإلكترونية متاح</label><label class="field" style="display:flex;align-items:center;gap:10px;font-weight:800"><input type="checkbox" name="payInstapay" style="width:22px;height:22px"> الدفع بإنستا باي متاح</label><h3 style="font-weight:900;margin:22px 0 4px;grid-column:1/-1">بيانات المحل والتواصل</h3><label class="field">اسم المحل<input type="text" name="shopName"></label><label class="field">الشعار<input type="text" name="slogan"></label><label class="field full">عنوان المحل<input type="text" name="shopAddress"></label><label class="field">مواعيد المحل<input type="text" name="shopHours"></label><label class="field">رقم تلفون المحل<input type="text" name="shopPhone"></label><label class="field">رقم الواتساب (بكود الدولة، مثال 2010...)<input type="text" name="whatsappNumber"></label><label class="field full">رابط فيسبوك<input type="text" name="facebookUrl"></label><label class="field full">رابط إنستجرام<input type="text" name="instagramUrl"></label><label class="field full">رابط تيك توك<input type="text" name="tiktokUrl"></label><h3 style="font-weight:900;margin:22px 0 4px;grid-column:1/-1">السياسات والرسائل</h3><label class="field">أيام الاستبدال والاسترجاع<input type="number" name="returnDays" min="0" step="any"></label><label class="field full">سياسة الاستبدال والاسترجاع<textarea name="policyText" rows="3"></textarea></label><label class="field full">رسالة ما بعد تأكيد الطلب<textarea name="orderDoneText" rows="2"></textarea></label><h3 style="font-weight:900;margin:22px 0 4px;grid-column:1/-1">باكدج التيستر والمخزون والرئيسية</h3><label class="field" style="display:flex;align-items:center;gap:10px;font-weight:800"><input type="checkbox" name="testerPackEnabled" style="width:22px;height:22px"> باكدج التيستر متاحة</label><label class="field">سعر باكدج التيستر 5 مل (جنيه)<input type="number" name="testerPack5Price" min="0" step="any"></label><label class="field">سعر باكدج التيستر 10 مل (جنيه)<input type="number" name="testerPack10Price" min="0" step="any"></label><label class="field">عدد أنواع باكدج التيستر<input type="number" name="testerPackCount" min="0" step="any"></label><label class="field">تنبيه «قرب يخلص» عند مخزون أقل من أو يساوي<input type="number" name="lowStockThreshold" min="0" step="any"></label><label class="field" style="display:flex;align-items:center;gap:10px;font-weight:800"><input type="checkbox" name="heroVideoEnabled" style="width:22px;height:22px"> فيديو الصفحة الرئيسية شغال</label><div><button class="btn" type="submit">حفظ كل الإعدادات</button></div></form>
 <h3 style="font-weight:900;margin-top:30px">زر التعطيل المؤقت (وضع الصيانة)</h3>
 <p style="color:var(--muted)">لما تفعّله، أي زائر يفتح الموقع هيشوف صفحة صيانة، وإنت كأدمن هتقدر تدخل الموقع والداشبورد عادي.</p>
 <p id="maintenanceStatus" style="font-weight:900"></p>
@@ -229,11 +220,11 @@
 </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script defer src="assets/js/config.js?v=20261219sql2"></script>
-<script defer src="assets/js/data.js?v=20261219sql2"></script>
-<script defer src="assets/js/store.js?v=20261219sql2"></script>
-<script defer src="assets/js/cloud.js?v=20261219sql2"></script>
-<script defer src="assets/js/admin.js?v=20261219sql2"></script>
-<script defer src="assets/js/analytics.js?v=20261219sql2"></script>
+<script defer src="assets/js/config.js?v=20261219sql3"></script>
+<script defer src="assets/js/data.js?v=20261219sql3"></script>
+<script defer src="assets/js/store.js?v=20261219sql3"></script>
+<script defer src="assets/js/cloud.js?v=20261219sql3"></script>
+<script defer src="assets/js/admin.js?v=20261219sql3"></script>
+<script defer src="assets/js/analytics.js?v=20261219sql3"></script>
 </body>
 </html>
