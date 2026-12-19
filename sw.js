@@ -1,5 +1,5 @@
 // Service worker مَزيج: HTML شبكة أولًا، أصول ثابتة كاش أولًا، بدون لمس Supabase
-var CACHE = 'mazij-v20261219sql1';
+var CACHE = 'mazij-v20261219sql2';
 self.addEventListener('install', function (e) { self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
