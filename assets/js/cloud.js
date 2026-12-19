@@ -59,6 +59,20 @@
     }
     return h1.toString(16) + '-' + h2.toString(16);
   }
+
+  // إشعار واحد لكل طلب: معرف المستند = رقم الطلب، يتحدث مع الحالة ويختفي عند الإنهاء/الحذف
+  var DONE_STATUSES = ['تم التسليم', 'ملغي'];
+  function notifDoc(uid, orderId) { return F.doc(db, 'users', uid, 'notifications', String(orderId)); }
+  function notifText(orderId, status) {
+    if (!status || status === 'جديد') return 'تم تسجيل طلبك ' + orderId + ' بنجاح، وهنأكده معاك بالتليفون.';
+    return 'حالة طلبك ' + orderId + ' بقت: ' + status;
+  }
+  function orderNotifs(uid, orderId) {
+    var q = F.query(F.collection(db, 'users', uid, 'notifications'), F.where('orderId', '==', orderId));
+    return F.getDocs(q).then(function (snap) {
+      var list = []; snap.forEach(function (d) { list.push(d.id); }); return list;
+    }).catch(function () { return []; });
+  }
   function syntheticPhone(email) {
     var m = /^([0-9]+)@customers\.mazij-store\.app$/.exec(normEmail(email));
     return m ? m[1] : '';
@@ -179,15 +193,19 @@
     },
     deleteMyOrder: function (order) {
       if (!user || !db) return Promise.reject(new Error('not-signed-in'));
-      var batch = F.writeBatch(db);
-      batch.delete(F.doc(db, 'orders', order.docId || order.id));
-      if (order.status !== 'ملغي' && order.stockItems) {
-        Object.keys(order.stockItems).forEach(function (pid) {
-          batch.update(F.doc(db, 'products', pid),
-            { stock: F.increment(order.stockItems[pid]), available: true });
-        });
-      }
-      return batch.commit();
+      return orderNotifs(user.uid, order.id).then(function (ids) {
+        var batch = F.writeBatch(db);
+        batch.delete(F.doc(db, 'orders', order.docId || order.id));
+        batch.delete(notifDoc(user.uid, order.id));
+        ids.forEach(function (id) { batch.delete(F.doc(db, 'users', user.uid, 'notifications', id)); });
+        if (order.status !== 'ملغي' && order.stockItems) {
+          Object.keys(order.stockItems).forEach(function (pid) {
+            batch.update(F.doc(db, 'products', pid),
+              { stock: F.increment(order.stockItems[pid]), available: true });
+          });
+        }
+        return batch.commit();
+      });
     },
     favorites: function () {
       return (profile && profile.favorites) || favLocal();
@@ -244,12 +262,42 @@
     watchNotifications: function (fn) {
       if (!user || !db) { fn([]); return function () {}; }
       var q = F.query(F.collection(db, 'users', user.uid, 'notifications'),
-        F.orderBy('createdAt', 'desc'), F.limit(30));
+        F.orderBy('createdAt', 'desc'), F.limit(60));
       return F.onSnapshot(q, function (snap) {
-        var list = [];
-        snap.forEach(function (d) { list.push(Object.assign({ id: d.id }, d.data())); });
+        var raw = [];
+        snap.forEach(function (d) { raw.push(Object.assign({ id: d.id }, d.data())); });
+        // إشعار واحد لكل طلب: نحتفظ بالأحدث ونحذف المكرر والمنتهي (تسليم/إلغاء)
+        var seen = {}, list = [], junk = [];
+        raw.forEach(function (n) {
+          var done = DONE_STATUSES.indexOf(n.status) !== -1 ||
+            DONE_STATUSES.some(function (st) { return (n.text || '').indexOf(st) !== -1; });
+          if (done) { junk.push(n.id); return; }
+          if (n.orderId) {
+            if (seen[n.orderId]) { junk.push(n.id); return; }
+            seen[n.orderId] = true;
+          }
+          list.push(n);
+        });
+        if (junk.length) {
+          var batch = F.writeBatch(db);
+          junk.forEach(function (id) { batch.delete(F.doc(db, 'users', user.uid, 'notifications', id)); });
+          batch.commit().catch(function () {});
+        }
         fn(list);
       }, function () { fn([]); });
+    },
+    // حذف إشعارات طلبات اتحذفت أو انتهت (تُستدعى من صفحة الحساب بعد وصول الطلبات)
+    cleanupNotifications: function (notifs, orders) {
+      if (!user || !db || !orders) return Promise.resolve();
+      var live = {};
+      orders.forEach(function (o) {
+        if (DONE_STATUSES.indexOf(o.status) === -1) live[o.id] = true;
+      });
+      var junk = (notifs || []).filter(function (n) { return n.orderId && !live[n.orderId]; });
+      if (!junk.length) return Promise.resolve();
+      var batch = F.writeBatch(db);
+      junk.forEach(function (n) { batch.delete(F.doc(db, 'users', user.uid, 'notifications', n.id)); });
+      return batch.commit().catch(function () {});
     },
     markNotificationsRead: function (list) {
       if (!user || !db) return Promise.resolve();
@@ -332,10 +380,11 @@
         });
       }).then(function () {
         if (user) {
-          F.addDoc(F.collection(db, 'users', user.uid, 'notifications'), {
-            type: 'order', orderId: order.id, read: false,
-            text: 'تم تسجيل طلبك ' + order.id + ' بنجاح، وهنأكده معاك بالتليفون.',
-            createdAt: new Date().toISOString()
+          var nowIso = new Date().toISOString();
+          F.setDoc(notifDoc(user.uid, order.id), {
+            type: 'order', orderId: order.id, status: order.status || 'جديد', read: false,
+            text: notifText(order.id, order.status),
+            createdAt: nowIso, updatedAt: nowIso
           }).catch(function () {});
         }
         if (!user) {
@@ -458,11 +507,26 @@
           fn(list);
         });
       },
-      deleteOrder: function (order) { return F.deleteDoc(F.doc(db, 'orders', order.id)); },
+      deleteOrder: function (order) {
+        var pre = order.customerUid ? orderNotifs(order.customerUid, order.id) : Promise.resolve([]);
+        return pre.then(function (ids) {
+          var batch = F.writeBatch(db);
+          batch.delete(F.doc(db, 'orders', order.id));
+          if (order.customerUid) {
+            batch.delete(notifDoc(order.customerUid, order.id));
+            ids.forEach(function (id) {
+              batch.delete(F.doc(db, 'users', order.customerUid, 'notifications', id));
+            });
+          }
+          return batch.commit();
+        });
+      },
       markOrderSeen: function (order) {
         return F.updateDoc(F.doc(db, 'orders', order.id), { seen: true });
       },
       setOrderStatus: function (order, status) {
+        var pre = order.customerUid ? orderNotifs(order.customerUid, order.id) : Promise.resolve([]);
+        return pre.then(function (oldIds) {
         var batch = F.writeBatch(db);
         batch.update(F.doc(db, 'orders', order.id), { status: status });
         batch.set(F.doc(db, 'tracking', order.id), {
@@ -477,11 +541,22 @@
           updatedAt: new Date().toISOString()
         }, { merge: true });
         if (order.customerUid) {
-          batch.set(F.doc(F.collection(db, 'users', order.customerUid, 'notifications')), {
-            type: 'status', orderId: order.id, read: false,
-            text: 'حالة طلبك ' + order.id + ' بقت: ' + status,
-            createdAt: new Date().toISOString()
+          // نفس إشعار الطلب يتحدث، والمكرر القديم يتحذف، والمنتهي يختفي
+          oldIds.forEach(function (id) {
+            if (id !== String(order.id)) {
+              batch.delete(F.doc(db, 'users', order.customerUid, 'notifications', id));
+            }
           });
+          if (DONE_STATUSES.indexOf(status) !== -1) {
+            batch.delete(notifDoc(order.customerUid, order.id));
+          } else {
+            var nowIso = new Date().toISOString();
+            batch.set(notifDoc(order.customerUid, order.id), {
+              type: 'order', orderId: order.id, status: status, read: false,
+              text: notifText(order.id, status),
+              createdAt: nowIso, updatedAt: nowIso
+            });
+          }
         }
         if (status === 'ملغي' && order.status !== 'ملغي') {
           var byProduct = order.stockItems || {};
@@ -491,6 +566,7 @@
           });
         }
         return batch.commit();
+        });
       },
       saveProduct: function (p) {
         return F.setDoc(F.doc(db, 'products', p.id), p, { merge: true });
@@ -672,7 +748,16 @@
           Promise.all(pending.map(function (po) {
             return F.updateDoc(F.doc(db, 'orders', po.id),
               { customerUid: u.uid, customerEmail: u.email || '' })
-              .then(function () { return null; })
+              .then(function () { return F.getDoc(F.doc(db, 'orders', po.id)); })
+              .then(function (snap) {
+                var st = snap.exists() ? (snap.data().status || 'جديد') : 'جديد';
+                if (DONE_STATUSES.indexOf(st) !== -1) return null;
+                var nowIso = new Date().toISOString();
+                return F.setDoc(notifDoc(u.uid, po.id), {
+                  type: 'order', orderId: po.id, status: st, read: false,
+                  text: notifText(po.id, st), createdAt: nowIso, updatedAt: nowIso
+                }).then(function () { return null; });
+              })
               .catch(function () { return po; });
           })).then(function (left) {
             pendingSave(left.filter(Boolean));

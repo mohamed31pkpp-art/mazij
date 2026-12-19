@@ -60,7 +60,23 @@
     var body = el('div', null, 'بنحمّل إشعاراتك…');
     c.appendChild(body);
     parent.appendChild(c);
-    MazijCloud.watchNotifications(function (list) {
+    var notifList = null, orderList = null, cleanedKey = '';
+    function draw() {
+      if (!notifList) return;
+      var list = notifList;
+      if (orderList) {
+        var live = {};
+        orderList.forEach(function (o) {
+          if (o.status !== 'تم التسليم' && o.status !== 'ملغي') live[o.id] = true;
+        });
+        list = list.filter(function (n) { return !n.orderId || live[n.orderId]; });
+        var key = notifList.map(function (n) { return n.id; }).join(',') + '|' +
+          orderList.map(function (o) { return o.id + ':' + o.status; }).join(',');
+        if (key !== cleanedKey) {
+          cleanedKey = key;
+          MazijCloud.cleanupNotifications(notifList, orderList);
+        }
+      }
       body.textContent = '';
       var unread = list.filter(function (n) { return !n.read; }).length;
       if (unread) body.appendChild(el('p', 'stock-low', 'عندك ' + unread + ' إشعار جديد'));
@@ -68,11 +84,14 @@
       list.forEach(function (n) {
         var row = el('div', 'order-row' + (n.read ? '' : ' notif-unread'));
         row.appendChild(el('p', null, n.text || ''));
-        if (n.createdAt) row.appendChild(el('small', null, new Date(n.createdAt).toLocaleString('ar-EG')));
+        var when = n.updatedAt || n.createdAt;
+        if (when) row.appendChild(el('small', null, new Date(when).toLocaleString('ar-EG')));
         body.appendChild(row);
       });
       if (unread) setTimeout(function () { MazijCloud.markNotificationsRead(list); }, 2500);
-    });
+    }
+    MazijCloud.watchNotifications(function (list) { notifList = list; draw(); });
+    MazijCloud.watchMyOrders(function (list) { orderList = list; draw(); });
   }
   function renderGuest() {
     host.textContent = '';
