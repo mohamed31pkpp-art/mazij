@@ -1,5 +1,5 @@
 // Service worker مَزيج: HTML شبكة أولًا، أصول ثابتة كاش أولًا، بدون لمس Firebase
-var CACHE = 'mazij-v20261219b';
+var CACHE = 'mazij-v20261219c';
 self.addEventListener('install', function (e) { self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
