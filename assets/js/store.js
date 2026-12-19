@@ -1,4 +1,4 @@
-// طبقة البيانات — منفصلة عن DOM. تعمل محليًا، وجاهزة للربط بـFirebase من config.js
+// طبقة البيانات — منفصلة عن DOM. تعمل محليًا، وجاهزة للربط بـSupabase من config.js
 (function () {
   var K = { products: 'mazij_products_v1', sections: 'mazij_sections_v1', settings: 'mazij_settings_v1', orders: 'mazij_orders_v1', cart: 'mazij_cart_v1' };
   var DEFAULT_SETTINGS = { shipping: 120, shippingMitSalsil: 10, shippingDakahlia: 60, shippingOutside: 120, freeAbove: 3000, depositNormal: 120, depositPercent: 20, offerText: 'خصم 10% محسوب في أسعار كل المنتجات — التوصيل من يوم إلى 3 أيام لكل المحافظات',
@@ -24,10 +24,11 @@
       var v = String(name || '').trim();
       return v.length >= 2 && /[\u0621-\u064A-Za-z]/.test(v);
     },
-    firebaseConfigured: function () {
-      var f = (window.MAZIJ_CONFIG || {}).firebase || {};
-      return Boolean(f.apiKey && f.projectId);
+    supabaseConfigured: function () {
+      var f = (window.MAZIJ_CONFIG || {}).supabase || {};
+      return Boolean(f.url && f.publishableKey);
     },
+    firebaseConfigured: function () { return this.supabaseConfigured(); },
     getProducts: function () {
       var list = read(K.products, null) || JSON.parse(JSON.stringify(window.MAZIJ_SEED.products));
       // نوتات العطور من الكتالوج دائمًا، حتى لو الكاش المحلي أقدم منها

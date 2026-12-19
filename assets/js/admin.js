@@ -1,5 +1,5 @@
 // لوحة تحكم مَزيج — منتجات وطلبات وسكاشن وشحن وديبوزيت وعروض وسياسة.
-// تعمل محليًا (localStorage) حتى ربط Firebase من config.js.
+// تعمل محليًا (localStorage) حتى ربط Supabase من config.js.
 (function () {
   'use strict';
   var products = MazijStore.getProducts();
@@ -69,7 +69,7 @@
   }
   function syncGate() {
     if (!cloudOn) {
-      notice.textContent = 'اللوحة تعمل الآن بوضع محلي على هذا الجهاز فقط حتى يتم ربط Firebase.';
+      notice.textContent = 'اللوحة تعمل الآن بوضع محلي على هذا الجهاز فقط حتى يتم ربط قاعدة البيانات.';
       gate.hidden = true; main.hidden = false;
       document.querySelector('[data-tab="admins"]').hidden = true;
       return;

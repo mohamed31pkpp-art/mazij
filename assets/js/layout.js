@@ -687,7 +687,7 @@
       toast('تسجيل الطلب مكملش — ابعته واتساب');
     }
     if (window.MazijCloud && MazijCloud.configured) {
-      MazijCloud.ready.then(function () { return MazijCloud.placeOrder(order); }).then(function () { document.dispatchEvent(new CustomEvent('mazij:order-placed', { detail: { id: order.id, name: order.customer.name, phone: order.customer.phone } })); })
+      MazijCloud.ready.then(function () { return MazijCloud.placeOrder(order); }).then(function () { orderId = order.id; document.dispatchEvent(new CustomEvent('mazij:order-placed', { detail: { id: order.id, name: order.customer.name, phone: order.customer.phone } })); })
         .then(done).catch(fail);
     } else {
       MazijStore.addOrder(order);

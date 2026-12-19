@@ -1,13 +1,27 @@
-// ربط متجر مَزيج بـFirebase: تسجيل دخول جوجل، منتجات، طلبات، كوبونات، مفضلة.
-// بدون إعدادات Firebase في config.js يعمل الموقع محليًا كما هو.
+// ربط متجر مَزيج بـSupabase (PostgreSQL): تسجيل دخول جوجل/إيميل/موبايل،
+// منتجات، طلبات، كوبونات، مفضلة، إشعارات، إحصائيات وحضور، وأدوات الداشبورد.
+// نفس واجهة MazijCloud القديمة (Firebase) بنفس أسماء الدوال وأشكال الرجوع،
+// عشان layout.js وaccount.js وadmin.js يفضلوا زي ما هما.
+// بدون إعدادات Supabase في config.js يعمل الموقع محليًا كما هو.
+//
+// ملحوظات ترحيل مهمة:
+// - إنشاء الطلب يتم فقط عبر RPC create_order (عملية ذرية واحدة في Postgres:
+//   طلب + عناصر + كوبون + خصم مخزون + إشعار). رقم الطلب النهائي بييجي من
+//   القاعدة وبيتحدث في order.id قبل ما الواجهة تعرضه.
+// - شبكة أمان الواتساب/الإيميل في layout.js لم تُلمس: أي فشل هنا يرمي خطأ
+//   والواجهة تعرض البديل بدل ما الطلب يضيع.
+// - الحضور insert-only حسب سياسات RLS الحالية: كل نبضة صف جديد بمفتاح جلسة
+//   مؤقت، والداشبورد بيجمع الأحدث لكل زائر. (الأفضل مستقبلًا RPC حضور
+//   upsert — موجود في schema-additions.sql كخيار.)
 (function () {
   'use strict';
-  var cfg = (window.MAZIJ_CONFIG || {}).firebase || {};
-  var configured = Boolean(cfg.apiKey && cfg.projectId);
-  var SDK = 'https://www.gstatic.com/firebasejs/11.0.2/';
-  var app = null, auth = null, db = null, F = null;
-  var user = null, profile = null;
+  var cfg = (window.MAZIJ_CONFIG || {}).supabase || {};
+  var configured = Boolean(cfg.url && cfg.publishableKey);
+  var SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+  var sb = null;
+  var user = null, profile = null, customerId = null;
   var listeners = [];
+  var authSettled = false;
   var resolveReady, resolveProducts;
   var ready = new Promise(function (r) { resolveReady = r; });
   var productsReady = new Promise(function (r) { resolveProducts = r; });
@@ -16,6 +30,16 @@
   function favLocal() {
     try { return JSON.parse(localStorage.getItem('mazij_favorites_v1') || '[]'); }
     catch (e) { return []; }
+  }
+  function favSave(ids) {
+    try { localStorage.setItem('mazij_favorites_v1', JSON.stringify(ids)); } catch (e) {}
+  }
+  function pendingOrders() {
+    try { return JSON.parse(localStorage.getItem('mazij_pending_orders_v1') || '[]'); }
+    catch (e) { return []; }
+  }
+  function pendingSave(list) {
+    try { localStorage.setItem('mazij_pending_orders_v1', JSON.stringify(list)); } catch (e) {}
   }
   function clean(v) {
     if (Array.isArray(v)) return v.map(clean);
@@ -26,33 +50,13 @@
     }
     return v;
   }
-  function pendingOrders() {
-    try { return JSON.parse(localStorage.getItem('mazij_pending_orders_v1') || '[]'); }
-    catch (e) { return []; }
-  }
-  function pendingSave(list) {
-    try { localStorage.setItem('mazij_pending_orders_v1', JSON.stringify(list)); } catch (e) {}
-  }
-  function favSave(ids) {
-    try { localStorage.setItem('mazij_favorites_v1', JSON.stringify(ids)); } catch (e) {}
-  }
-  // حماية حصة Firestore المجانية: لو ظهر خطأ حصة، نوقف كل الكتابات الجانبية
-  // (نشاط/حضور/آخر زيارة) 6 ساعات عشان الحصة تفضل للطلبات بس.
-  function sideWritesOff() {
-    try { return Date.now() < Number(localStorage.getItem('mazij_quota_off_until') || 0); }
-    catch (e) { return false; }
-  }
-  function noteSideError(err) {
-    var m = String((err && (err.code || err.message)) || '');
-    if (/resource-exhausted|quota/i.test(m)) {
-      try { localStorage.setItem('mazij_quota_off_until', String(Date.now() + 6 * 3600 * 1000)); } catch (e) {}
-    }
-  }
+  function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
 
   // الأدمنز: الأدمن الرئيسي ثابت في config.js (adminEmail) ومايتشالش،
-  // وباقي الأدمنز في Firestore settings/admins ويديرهم الرئيسي بس.
+  // وباقي الأدمنز في جدول admins ويديرهم الرئيسي بس. الصلاحية الفعلية في
+  // قاعدة البيانات من is_admin() وRLS، مش من الواجهة.
   var admins = { adminEmails: [], adminPhones: [], adminPhoneEmails: [], adminUids: [] };
-  var adminsWatch = null;
+  var adminFlag = false; // نتيجة rpc is_admin للحساب الحالي
   function mainAdminEmail() {
     return String((window.MAZIJ_CONFIG || {}).adminEmail || '').trim().toLowerCase();
   }
@@ -61,29 +65,6 @@
     var d = String(v || '').replace(/[^0-9]/g, '');
     if (d.length === 12 && d.indexOf('20') === 0) d = '0' + d.slice(2);
     return d;
-  }
-  function phoneHash(orderId, phone) {
-    var str = String(orderId) + ':' + String(phone || '').replace(/[^0-9]/g, '');
-    var h1 = 0x811c9dc5, h2 = 0x01000193;
-    for (var i = 0; i < str.length; i++) {
-      h1 = Math.imul(h1 ^ str.charCodeAt(i), 0x01000193) >>> 0;
-      h2 = Math.imul(h2 + str.charCodeAt(i), 0x85ebca6b) >>> 0;
-    }
-    return h1.toString(16) + '-' + h2.toString(16);
-  }
-
-  // إشعار واحد لكل طلب: معرف المستند = رقم الطلب، يتحدث مع الحالة ويختفي عند الإنهاء/الحذف
-  var DONE_STATUSES = ['تم التسليم', 'ملغي'];
-  function notifDoc(uid, orderId) { return F.doc(db, 'users', uid, 'notifications', String(orderId)); }
-  function notifText(orderId, status) {
-    if (!status || status === 'جديد') return 'تم تسجيل طلبك ' + orderId + ' بنجاح، وهنأكده معاك بالتليفون.';
-    return 'حالة طلبك ' + orderId + ' بقت: ' + status;
-  }
-  function orderNotifs(uid, orderId) {
-    var q = F.query(F.collection(db, 'users', uid, 'notifications'), F.where('orderId', '==', orderId));
-    return F.getDocs(q).then(function (snap) {
-      var list = []; snap.forEach(function (d) { list.push(d.id); }); return list;
-    }).catch(function () { return []; });
   }
   function syntheticPhone(email) {
     var m = /^([0-9]+)@customers\.mazij-store\.app$/.exec(normEmail(email));
@@ -106,25 +87,305 @@
     return {
       adminEmails: emails,
       adminPhones: phones,
-      // نسخة الإيميلات الداخلية من الأرقام عشان قواعد Firestore تقارن مباشرة
       adminPhoneEmails: phones.map(function (ph) { return ph + '@customers.mazij-store.app'; }),
       adminUids: list(data.adminUids, function (x) { return String(x || '').trim(); })
     };
   }
+  function adminsFromRows(rows) {
+    var emails = [], phones = [];
+    (rows || []).forEach(function (r) {
+      var email = normEmail(r.email);
+      var ph = syntheticPhone(email);
+      if (ph) { if (phones.indexOf(ph) === -1) phones.push(ph); }
+      else if (email && emails.indexOf(email) === -1) emails.push(email);
+      var rp = normPhone(r.phone);
+      if (/^01[0-9]{9}$/.test(rp) && phones.indexOf(rp) === -1) phones.push(rp);
+    });
+    return cleanAdmins({ adminEmails: emails, adminPhones: phones, adminUids: [] });
+  }
   function refreshAdmins() {
-    if (!db || !user) { admins = cleanAdmins(null); return Promise.resolve(admins); }
-    return F.getDoc(F.doc(db, 'settings', 'admins')).then(function (snap) {
-      admins = cleanAdmins(snap.exists() ? snap.data() : null);
+    if (!sb || !user) { admins = cleanAdmins(null); adminFlag = false; return Promise.resolve(admins); }
+    return Promise.all([
+      sb.rpc('is_admin'),
+      sb.from('admins').select('email,phone,role')
+    ]).then(function (res) {
+      adminFlag = res[0].data === true;
+      if (!res[1].error && res[1].data) admins = adminsFromRows(res[1].data);
       return admins;
     }).catch(function () { return admins; });
   }
+  var adminsPoll = null;
   function watchAdmins() {
-    if (!db || !user || adminsWatch) return;
-    // تحديث حي: إضافة/إزالة أدمن تنعكس على البوابة دون إعادة تحميل
-    adminsWatch = F.onSnapshot(F.doc(db, 'settings', 'admins'), function (snap) {
-      admins = cleanAdmins(snap.exists() ? snap.data() : null);
-      emit();
-    }, function () { adminsWatch = null; });
+    if (adminsPoll || !sb) return;
+    // جدول admins مش في publication الـrealtime، فبنحدّث بالاستطلاع كل دقيقة
+    adminsPoll = setInterval(function () {
+      if (!user) return;
+      refreshAdmins().then(function () { emit(); });
+    }, 60000);
+  }
+
+  // حالات الطلب في الواجهة عربي؛ الـRPC بيكتب 'new' للطلب الجديد
+  var DONE_STATUSES = ['تم التسليم', 'ملغي'];
+  function statusAr(s) { return (!s || s === 'new') ? 'جديد' : s; }
+  function notifText(orderId, status) {
+    status = statusAr(status);
+    if (status === 'جديد') return 'تم تسجيل طلبك ' + orderId + ' بنجاح، وهنأكده معاك بالتليفون.';
+    return 'حالة طلبك ' + orderId + ' بقت: ' + status;
+  }
+
+  // ---------- تحويلات الصفوف <-> أشكال الواجهة ----------
+  var STOCK_DETAIL_KEYS = ['bottles30', 'bottles50', 'bottles100', 'sample30', 'sample50', 'tester10', 'tester5'];
+  function productFromRow(r) {
+    var p = {
+      id: r.id, name: r.name, section: r.section, type: r.type, sub: r.sub,
+      price: r.price != null ? num(r.price) : null,
+      available: r.available !== false, sort: r.sort || 0,
+      image: r.image || '', images: Array.isArray(r.images) ? r.images : [],
+      details: r.details || '', options: r.options || null,
+      prices: (r.size_prices && typeof r.size_prices === 'object') ? r.size_prices : undefined,
+      caseIncluded: r.case_included,
+      notes: r.notes || undefined,
+      stock: r.stock != null ? num(r.stock) : null,
+      stockRawGrams: r.stock_raw_grams != null ? num(r.stock_raw_grams) : null,
+      stockAgingMl: r.stock_aging_ml != null ? num(r.stock_aging_ml) : null
+    };
+    var detail = (r.stock_detail && typeof r.stock_detail === 'object') ? r.stock_detail : {};
+    STOCK_DETAIL_KEYS.forEach(function (k) { p[k] = detail[k] != null ? num(detail[k]) : null; });
+    if (!p.images.length && p.image) p.images = [p.image];
+    return p;
+  }
+  function productToRow(p) {
+    var detail = {};
+    STOCK_DETAIL_KEYS.forEach(function (k) { if (p[k] != null) detail[k] = num(p[k]); });
+    return clean({
+      id: p.id, name: p.name, section: p.section, type: p.type, sub: p.sub || null,
+      price: p.price != null ? num(p.price) : null,
+      available: p.available !== false, sort: p.sort || 0,
+      image: p.image || ((p.images || [])[0] && !/^data:/.test(p.images[0]) ? p.images[0] : null),
+      images: p.images || [], details: p.details || null,
+      options: p.options || null,
+      size_prices: p.prices || null,
+      case_included: p.caseIncluded != null ? Boolean(p.caseIncluded) : null,
+      notes: p.notes || null,
+      stock: p.stock != null ? num(p.stock) : null,
+      stock_raw_grams: p.stockRawGrams != null ? num(p.stockRawGrams) : null,
+      stock_aging_ml: p.stockAgingMl != null ? num(p.stockAgingMl) : null,
+      stock_detail: Object.keys(detail).length ? detail : null
+    });
+  }
+  function orderFromRow(r) {
+    // customer_address للطلبات الجديدة JSON فيه تفاصيل التوصيل كاملة؛
+    // للطلبات المرحّلة نص عادي (عنوان — محافظة — ملاحظات)
+    var cust = { name: r.customer_name || '', phone: r.customer_phone || '',
+      address: r.customer_address || '', governorate: '', zone: '',
+      deliveryMethod: 'توصيل', notes: '' };
+    if (typeof r.customer_address === 'string' && r.customer_address.charAt(0) === '{') {
+      try {
+        var parsed = JSON.parse(r.customer_address);
+        cust.address = parsed.address || '';
+        cust.governorate = parsed.governorate || '';
+        cust.zone = parsed.zone || '';
+        cust.deliveryMethod = parsed.deliveryMethod || cust.deliveryMethod;
+        cust.notes = parsed.notes || '';
+      } catch (e) {}
+    }
+    if (cust.zone === 'pickup') cust.deliveryMethod = 'استلام من المحل';
+    var depositParts = String(r.deposit_type || '').split('|');
+    var subtotal = num(r.subtotal), shipping = num(r.shipping),
+      discount = num(r.discount), total = num(r.total),
+      deposit = num(r.deposit_amount);
+    return {
+      id: r.id, docId: r.id, createdAt: r.created_at,
+      status: statusAr(r.status), seen: Boolean(r.seen),
+      customer: cust,
+      customerUid: r.customer_id || r.customer_uid || null,
+      customerEmail: r.customer_email || '',
+      items: Array.isArray(r.items) ? r.items : [],
+      totals: {
+        subtotal: subtotal, discount: discount, net: subtotal - discount,
+        shipping: shipping, deposit: deposit,
+        remaining: Math.max(0, total - deposit),
+        freeShipping: shipping === 0 && cust.zone !== 'pickup',
+        pickup: cust.zone === 'pickup'
+      },
+      coupon: r.coupon_code ? { code: r.coupon_code } : null,
+      customerDiscount: discount,
+      depositChoice: depositParts[0] || '',
+      depositMethod: depositParts[1] || '',
+      payMethod: r.payment_method || '',
+      proof: '', proofPath: r.proof_image_path || '',
+      stockItems: r.stock_items || null
+    };
+  }
+  function customerFromRow(r, addresses, favorites) {
+    return {
+      uid: r.id, authUid: r.auth_user_id || null, firebaseUid: r.firebase_uid || null,
+      name: r.name || '', email: r.email || '', phone: r.phone || '',
+      discountPercent: num(r.discount_percent), offerNote: r.offer_note || '',
+      deleted: Boolean(r.deleted), lastVisit: r.last_visit || null,
+      viewedProducts: Array.isArray(r.viewed_products) ? r.viewed_products : [],
+      createdAt: r.created_at || '',
+      addresses: addresses || [], favorites: favorites || []
+    };
+  }
+  function reviewFromRow(r) {
+    var image = r.image_path || '';
+    if (image && !/^(https?:|data:|\/)/.test(image) && sb) {
+      image = sb.storage.from('review-images').getPublicUrl(image).data.publicUrl;
+    }
+    return {
+      id: r.id, name: r.customer_name || '', text: r.text || '',
+      image: image, stars: r.stars != null ? num(r.stars) : 5,
+      approved: r.approved !== false, createdAt: r.created_at || ''
+    };
+  }
+  function couponFromRow(r) {
+    return {
+      code: r.code, type: r.type, value: num(r.value),
+      active: r.active !== false,
+      expiresAt: r.expires_at ? String(r.expires_at).slice(0, 10) : null,
+      minOrder: r.min_order != null ? num(r.min_order) : 0,
+      usageLimit: r.usage_limit != null ? num(r.usage_limit) : null,
+      usedCount: num(r.used_count)
+    };
+  }
+  function eventFromRow(r) {
+    var utm = (r.utm && typeof r.utm === 'object') ? r.utm : {};
+    return {
+      docId: r.id, visitorId: r.visitor_id || '', sessionId: r.session_id || '',
+      uid: r.customer_id || null,
+      personName: r.user_name || 'زائر',
+      personPhone: utm.personPhone || '', personEmail: utm.personEmail || '',
+      type: r.event_type || '', page: r.page || '', pageTitle: r.page_name_ar || '',
+      productId: r.product_id || '', productName: utm.productName || '',
+      orderId: r.order_id || '', device: r.device || '',
+      source: r.source || 'direct', sourceLabel: utm.sourceLabel || r.source || '',
+      day: r.day || String(r.created_at || '').slice(0, 10),
+      createdAt: r.created_at || ''
+    };
+  }
+  function notifFromRow(r) {
+    var status = statusAr(r.status);
+    return {
+      id: r.id, orderId: r.order_id, status: status,
+      text: notifText(r.order_id, status),
+      read: Boolean(r.read), createdAt: r.created_at, updatedAt: r.created_at
+    };
+  }
+  function throwIf(error) { if (error) throw error; }
+
+  // أخطاء Supabase Auth تتحول لأكواد شبه Firebase عشان رسائل الواجهة
+  // العربية الحالية في account.js/admin.js تفضل شغالة زي ما هي
+  function authError(err) {
+    var m = String((err && err.message) || err || '');
+    var code = 'auth/unknown';
+    if (/already registered|already exists|user already/i.test(m)) code = 'auth/email-already-in-use';
+    else if (/invalid login credentials|invalid.*password|wrong password/i.test(m)) code = 'auth/invalid-credential';
+    else if (/password should be|weak|at least \d+ characters/i.test(m)) code = 'auth/weak-password';
+    else if (/rate limit|too many/i.test(m)) code = 'auth/too-many-requests';
+    else if (/invalid email|unable to validate email/i.test(m)) code = 'auth/invalid-email';
+    else if (/provider.*not enabled|unsupported provider|not enabled/i.test(m)) code = 'auth/operation-not-allowed';
+    else if (/failed to fetch|network/i.test(m)) code = 'auth/network-request-failed';
+    else if (/email not confirmed/i.test(m)) code = 'auth/email-not-confirmed';
+    var e = new Error(m || code); e.code = code; return e;
+  }
+  function mapUser(u) {
+    if (!u) return null;
+    var meta = u.user_metadata || {};
+    return {
+      uid: u.id, email: u.email || '',
+      displayName: meta.name || meta.full_name || '',
+      phone: u.phone || ''
+    };
+  }
+
+  function needSb() {
+    if (!sb) return Promise.reject(new Error('not-configured'));
+    return null;
+  }
+  function signUp(email, password, name) {
+    var bad = needSb(); if (bad) return bad;
+    return sb.auth.signUp({
+      email: email, password: password,
+      options: { data: { name: name || '' } }
+    }).then(function (res) {
+      if (res.error) throw authError(res.error);
+      // لو تأكيد الإيميل مفعّل في إعدادات Supabase مش هترجع جلسة؛
+      // لحسابات الموبايل الداخلية التأكيد مستحيل، فلازم يتعطّل من اللوحة.
+      if (!res.data.session) {
+        var e = new Error('email confirmation required');
+        e.code = 'auth/email-not-confirmed';
+        throw e;
+      }
+      return { user: mapUser(res.data.user) };
+    });
+  }
+  function signInPassword(email, password) {
+    var bad = needSb(); if (bad) return bad;
+    return sb.auth.signInWithPassword({ email: email, password: password })
+      .then(function (res) {
+        if (res.error) throw authError(res.error);
+        return { user: mapUser(res.data.user) };
+      });
+  }
+  function oauth(provider) {
+    var bad = needSb(); if (bad) return bad;
+    // Supabase OAuth بيحوّل الصفحة كلها (مش popup زي Firebase) ويرجع لنفس الصفحة
+    return sb.auth.signInWithOAuth({
+      provider: provider,
+      options: { redirectTo: location.href.split('#')[0] }
+    }).then(function (res) {
+      if (res.error) throw authError(res.error);
+      return res.data;
+    });
+  }
+
+  function loadProfileExtras(id) {
+    return Promise.all([
+      sb.from('customer_addresses').select('*').eq('customer_id', id).order('created_at'),
+      sb.from('customer_favorites').select('product_id').eq('customer_id', id)
+    ]).then(function (res) {
+      var addresses = (!res[0].error && res[0].data ? res[0].data : []).map(function (a) {
+        return { governorate: a.city || '', address: a.address || '',
+          label: a.label || '', name: a.name || '', phone: a.phone || '', area: a.area || '' };
+      });
+      var favorites = (!res[1].error && res[1].data ? res[1].data : [])
+        .map(function (f) { return f.product_id; });
+      return { addresses: addresses, favorites: favorites };
+    }).catch(function () { return { addresses: [], favorites: [] }; });
+  }
+  function saveFavoritesRemote(ids) {
+    if (!sb || !customerId) return Promise.resolve();
+    return sb.from('customer_favorites').delete().eq('customer_id', customerId)
+      .then(function () {
+        if (!ids.length) return null;
+        return sb.from('customer_favorites').insert(
+          ids.map(function (pid) { return { customer_id: customerId, product_id: pid }; }));
+      }).then(function (res) {
+        // منتج اتحذف من الكتالوج ممكن يكسر FK — نعيد الإدخال واحد واحد
+        if (res && res.error) {
+          return Promise.all(ids.map(function (pid) {
+            return sb.from('customer_favorites')
+              .insert({ customer_id: customerId, product_id: pid })
+              .then(function () {}, function () {});
+          }));
+        }
+        return null;
+      }).catch(function () {});
+  }
+  function saveAddressesRemote(addresses) {
+    if (!sb || !customerId) return Promise.resolve();
+    return sb.from('customer_addresses').delete().eq('customer_id', customerId)
+      .then(function () {
+        if (!addresses.length) return null;
+        return sb.from('customer_addresses').insert(addresses.map(function (a, i) {
+          return {
+            customer_id: customerId, label: a.label || null, name: a.name || null,
+            phone: a.phone || null, city: a.governorate || a.city || null,
+            area: a.area || null, address: a.address || '', is_default: i === 0
+          };
+        }));
+      }).then(function (res) { throwIf(res && res.error); });
   }
 
   var api = {
@@ -139,11 +400,10 @@
     },
     isAdmin: function () {
       if (!user) return false;
-      if (api.isMainAdmin()) return true;
+      if (api.isMainAdmin() || adminFlag) return true;
       var email = normEmail(user.email);
       var phone = syntheticPhone(email);
-      return admins.adminUids.indexOf(user.uid) !== -1
-        || (email && admins.adminEmails.indexOf(email) !== -1)
+      return (email && admins.adminEmails.indexOf(email) !== -1)
         || (email && admins.adminPhoneEmails.indexOf(email) !== -1)
         || (phone && admins.adminPhones.indexOf(phone) !== -1);
     },
@@ -151,46 +411,26 @@
     mainAdminEmail: mainAdminEmail,
     normPhone: normPhone,
     syntheticPhone: syntheticPhone,
-    onAuth: function (fn) { listeners.push(fn); if (auth) fn(user, profile); },
-    signIn: function () {
-      if (!auth) return Promise.reject(new Error('not-configured'));
-      var provider = new F.GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      return F.signInWithPopup(auth, provider);
+    onAuth: function (fn) { listeners.push(fn); if (authSettled) fn(user, profile); },
+    signIn: function () { return oauth('google'); },
+    signOut: function () {
+      return sb ? sb.auth.signOut().then(function () {}) : Promise.resolve();
     },
-    signOut: function () { return auth ? F.signOut(auth) : Promise.resolve(); },
-    signInFacebook: function () {
-      if (!auth) return Promise.reject(new Error('not-configured'));
-      var provider = new F.FacebookAuthProvider();
-      provider.addScope('email');
-      return F.signInWithPopup(auth, provider);
-    },
+    signInFacebook: function () { return oauth('facebook'); },
     // دخول برقم الموبايل وكلمة سر دون رسائل تأكيد (حساب داخلي مربوط بالرقم)
     phoneEmail: function (phone) { return phone + '@customers.mazij-store.app'; },
     registerPhone: function (name, phone, password) {
-      if (!auth) return Promise.reject(new Error('not-configured'));
-      return F.createUserWithEmailAndPassword(auth, api.phoneEmail(phone), password)
-        .then(function (cred) {
-          return F.updateProfile(cred.user, { displayName: name }).then(function () { return cred; });
-        });
+      return signUp(api.phoneEmail(phone), password, name);
     },
     signInPhone: function (phone, password) {
-      if (!auth) return Promise.reject(new Error('not-configured'));
-      return F.signInWithEmailAndPassword(auth, api.phoneEmail(phone), password);
+      return signInPassword(api.phoneEmail(phone), password);
     },
     registerEmail: function (name, email, password) {
-      if (!auth) return Promise.reject(new Error('not-configured'));
-      return F.createUserWithEmailAndPassword(auth, email, password)
-        .then(function (cred) {
-          return F.updateProfile(cred.user, { displayName: name }).then(function () { return cred; });
-        });
+      return signUp(normEmail(email), password, name);
     },
     signInEmail: function (email, password) {
-      if (!auth) return Promise.reject(new Error('not-configured'));
-      return F.signInWithEmailAndPassword(auth, email, password);
+      return signInPassword(normEmail(email), password);
     },
-    // دخول الإدارة برقم الموبايل/الإيميل وكلمة سر (نفس حسابات العملاء الداخلية؛
-    // الصلاحية نفسها من قائمة الأدمنز، مش من مجرد وجود الحساب)
     adminSignInPhone: function (phone, password) {
       return api.signInPhone(normPhone(phone), password);
     },
@@ -204,20 +444,11 @@
       return api.registerEmail(name || '', normEmail(email), password);
     },
     deleteMyOrder: function (order) {
-      if (!user || !db) return Promise.reject(new Error('not-signed-in'));
-      return orderNotifs(user.uid, order.id).then(function (ids) {
-        var batch = F.writeBatch(db);
-        batch.delete(F.doc(db, 'orders', order.docId || order.id));
-        batch.delete(notifDoc(user.uid, order.id));
-        ids.forEach(function (id) { batch.delete(F.doc(db, 'users', user.uid, 'notifications', id)); });
-        if (order.status !== 'ملغي' && order.stockItems) {
-          Object.keys(order.stockItems).forEach(function (pid) {
-            batch.update(F.doc(db, 'products', pid),
-              { stock: F.increment(order.stockItems[pid]), available: true });
-          });
-        }
-        return batch.commit();
-      });
+      if (!sb || !user) return Promise.reject(new Error('not-signed-in'));
+      // حذف العميل لطلبه محتاج RPC customer_delete_order (schema-additions.sql)
+      // لأن RLS ما بتسمحش بحذف مباشر من جدول orders.
+      return sb.rpc('customer_delete_order', { p_order_id: order.id })
+        .then(function (res) { throwIf(res.error); });
     },
     favorites: function () {
       return (profile && profile.favorites) || favLocal();
@@ -229,227 +460,319 @@
       if (i === -1) ids.push(id); else ids.splice(i, 1);
       favSave(ids);
       if (profile) profile.favorites = ids;
-      if (user && db && !(profile && profile.deleted)) {
-        F.setDoc(F.doc(db, 'users', user.uid), { favorites: ids }, { merge: true })
-          .catch(function () {});
+      if (sb && customerId && !(profile && profile.deleted)) {
+        var job = i === -1
+          ? sb.from('customer_favorites').insert({ customer_id: customerId, product_id: id })
+          : sb.from('customer_favorites').delete()
+              .eq('customer_id', customerId).eq('product_id', id);
+        job.then(function () {}, function () {});
       }
       document.dispatchEvent(new CustomEvent('mazij:favorites', { detail: ids }));
       return i === -1;
     },
     saveProfile: function (patch) {
-      if (!user || !db || (profile && profile.deleted)) return Promise.reject(new Error('not-signed-in'));
+      if (!sb || !user || !customerId || (profile && profile.deleted)) {
+        return Promise.reject(new Error('not-signed-in'));
+      }
       profile = Object.assign({}, profile, patch);
-      return F.setDoc(F.doc(db, 'users', user.uid), patch, { merge: true });
+      var row = {};
+      if (patch.name != null) row.name = patch.name;
+      if (patch.phone != null) row.phone = patch.phone;
+      if (patch.email != null) row.email = patch.email;
+      if (patch.viewedProducts != null) row.viewed_products = patch.viewedProducts;
+      if (patch.lastVisit != null) row.last_visit = patch.lastVisit;
+      var jobs = [];
+      if (Object.keys(row).length) {
+        jobs.push(sb.from('customers').update(row).eq('id', customerId)
+          .then(function (res) { throwIf(res.error); }));
+      }
+      if (patch.addresses != null) jobs.push(saveAddressesRemote(patch.addresses));
+      if (patch.favorites != null) jobs.push(saveFavoritesRemote(patch.favorites));
+      return Promise.all(jobs).then(function () {});
     },
     myOrders: function () {
-      if (!user || !db) return Promise.resolve([]);
-      var q = F.query(F.collection(db, 'orders'),
-        F.where('customerUid', '==', user.uid));
-      return F.getDocs(q).then(function (snap) {
-        var list = [];
-        snap.forEach(function (d) { list.push(Object.assign({ docId: d.id }, d.data())); });
-        list.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
-        return list;
-      });
+      if (!sb || !customerId) return Promise.resolve([]);
+      return sb.from('orders').select('*').eq('customer_id', customerId)
+        .order('created_at', { ascending: false }).limit(200)
+        .then(function (res) {
+          throwIf(res.error);
+          return (res.data || []).map(orderFromRow);
+        });
     },
     watchMyOrders: function (fn) {
-      if (!user || !db) { fn([]); return function () {}; }
-      var q = F.query(F.collection(db, 'orders'), F.where('customerUid', '==', user.uid));
-      return F.onSnapshot(q, function (snap) {
-        var list = [];
-        snap.forEach(function (d) { list.push(Object.assign({ docId: d.id }, d.data())); });
-        list.sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
-        fn(list);
-      }, function () { fn([]); });
+      if (!sb || !customerId) { fn([]); return function () {}; }
+      var alive = true;
+      function load() {
+        api.myOrders().then(function (list) { if (alive) fn(list); })
+          .catch(function () { if (alive) fn([]); });
+      }
+      load();
+      var channel = sb.channel('mazij-my-orders-' + customerId)
+        .on('postgres_changes',
+          { event: '*', schema: 'public', table: 'orders',
+            filter: 'customer_id=eq.' + customerId },
+          load)
+        .subscribe();
+      var poll = setInterval(load, 60000);
+      return function () {
+        alive = false; clearInterval(poll);
+        sb.removeChannel(channel);
+      };
     },
     trackOrder: function (orderId, phone) {
-      if (!db) return Promise.reject(new Error('not-configured'));
-      return F.getDoc(F.doc(db, 'tracking', String(orderId || '').trim().toUpperCase())).then(function (snap) {
-        if (!snap.exists()) throw new Error('رقم الطلب مش موجود، راجعه وحاول تاني');
-        var d = snap.data();
-        if (d.phoneHash !== phoneHash(d.id, phone)) throw new Error('رقم الموبايل مش مطابق لرقم الطلب');
-        return d;
+      if (!sb) return Promise.reject(new Error('not-configured'));
+      return sb.rpc('track_order', {
+        p_order_id: String(orderId || '').trim().toUpperCase(),
+        p_phone: String(phone || '')
+      }).then(function (res) {
+        throwIf(res.error);
+        var d = res.data;
+        if (!d) throw new Error('رقم الطلب مش موجود أو رقم الموبايل مش مطابق لرقم الطلب');
+        var items = Array.isArray(d.items) ? d.items : [];
+        return {
+          id: d.id, status: statusAr(d.status), createdAt: d.created_at,
+          items: items.map(function (i) {
+            return { name: i.name, variant: i.variant || '', qty: i.qty, price: i.price };
+          }),
+          total: num(d.total), deposit: 0,
+          remaining: num(d.total), deliveryMethod: 'توصيل'
+        };
       });
     },
     watchNotifications: function (fn) {
-      if (!user || !db) { fn([]); return function () {}; }
-      var q = F.query(F.collection(db, 'users', user.uid, 'notifications'),
-        F.orderBy('createdAt', 'desc'), F.limit(60));
-      return F.onSnapshot(q, function (snap) {
-        var raw = [];
-        snap.forEach(function (d) { raw.push(Object.assign({ id: d.id }, d.data())); });
-        // إشعار واحد لكل طلب: نحتفظ بالأحدث ونحذف المكرر والمنتهي (تسليم/إلغاء)
-        var seen = {}, list = [], junk = [];
-        raw.forEach(function (n) {
-          var done = DONE_STATUSES.indexOf(n.status) !== -1 ||
-            DONE_STATUSES.some(function (st) { return (n.text || '').indexOf(st) !== -1; });
-          if (done) { junk.push(n.id); return; }
-          if (n.orderId) {
-            if (seen[n.orderId]) { junk.push(n.id); return; }
-            seen[n.orderId] = true;
-          }
-          list.push(n);
-        });
-        if (junk.length) {
-          var batch = F.writeBatch(db);
-          junk.forEach(function (id) { batch.delete(F.doc(db, 'users', user.uid, 'notifications', id)); });
-          batch.commit().catch(function () {});
-        }
-        fn(list);
-      }, function () { fn([]); });
+      if (!sb || !customerId) { fn([]); return function () {}; }
+      var alive = true;
+      function load() {
+        sb.from('notifications').select('*').eq('customer_id', customerId)
+          .order('created_at', { ascending: false }).limit(60)
+          .then(function (res) {
+            if (!alive) return;
+            if (res.error) { fn([]); return; }
+            var seen = {}, list = [];
+            (res.data || []).map(notifFromRow).forEach(function (n) {
+              if (DONE_STATUSES.indexOf(n.status) !== -1) return;
+              if (n.orderId) {
+                if (seen[n.orderId]) return;
+                seen[n.orderId] = true;
+              }
+              list.push(n);
+            });
+            fn(list);
+          }).catch(function () { if (alive) fn([]); });
+      }
+      load();
+      var channel = sb.channel('mazij-notifs-' + customerId)
+        .on('postgres_changes',
+          { event: '*', schema: 'public', table: 'notifications',
+            filter: 'customer_id=eq.' + customerId },
+          load)
+        .subscribe();
+      var poll = setInterval(load, 60000);
+      return function () {
+        alive = false; clearInterval(poll);
+        sb.removeChannel(channel);
+      };
     },
-    // حذف إشعارات طلبات اتحذفت أو انتهت (تُستدعى من صفحة الحساب بعد وصول الطلبات)
+    // حذف إشعارات طلبات اتحذفت أو انتهت — RLS بتسمح للعميل بتحديث إشعاراته
+    // بس، فبنعلّمها مقروءة بدل الحذف، والعرض بيخفي المنتهي أصلًا.
     cleanupNotifications: function (notifs, orders) {
-      if (!user || !db || !orders) return Promise.resolve();
+      if (!sb || !customerId || !orders) return Promise.resolve();
       var live = {};
       orders.forEach(function (o) {
         if (DONE_STATUSES.indexOf(o.status) === -1) live[o.id] = true;
       });
-      var junk = (notifs || []).filter(function (n) { return n.orderId && !live[n.orderId]; });
+      var junk = (notifs || []).filter(function (n) {
+        return n.orderId && !live[n.orderId] && !n.read;
+      });
       if (!junk.length) return Promise.resolve();
-      var batch = F.writeBatch(db);
-      junk.forEach(function (n) { batch.delete(F.doc(db, 'users', user.uid, 'notifications', n.id)); });
-      return batch.commit().catch(function () {});
+      return api.markNotificationsRead(junk).catch(function () {});
     },
     markNotificationsRead: function (list) {
-      if (!user || !db) return Promise.resolve();
-      var jobs = (list || []).filter(function (n) { return !n.read; }).map(function (n) {
-        return F.updateDoc(F.doc(db, 'users', user.uid, 'notifications', n.id), { read: true }).catch(function () {});
-      });
-      return Promise.all(jobs);
+      if (!sb || !customerId) return Promise.resolve();
+      var ids = (list || []).filter(function (n) { return !n.read; })
+        .map(function (n) { return n.id; });
+      if (!ids.length) return Promise.resolve();
+      return sb.from('notifications').update({ read: true }).in('id', ids)
+        .then(function () {});
     },
     checkCoupon: function (code, subtotal) {
-      if (!db) return Promise.reject(new Error('not-configured'));
+      if (!sb) return Promise.reject(new Error('not-configured'));
       code = String(code || '').trim().toUpperCase();
       if (!code) return Promise.reject(new Error('empty'));
-      return F.getDoc(F.doc(db, 'coupons', code)).then(function (snap) {
-        if (!snap.exists()) throw new Error('الكوبون غير موجود');
-        var c = snap.data();
-        if (!c.active) throw new Error('الكوبون غير مفعّل');
-        if (c.expiresAt && new Date(c.expiresAt) < new Date()) throw new Error('الكوبون انتهت صلاحيته');
-        if (c.minOrder && subtotal < c.minOrder) {
-          throw new Error('الكوبون يعمل على طلبات فوق ' + c.minOrder + ' جنيه');
-        }
-        if (c.usageLimit && (c.usedCount || 0) >= c.usageLimit) throw new Error('الكوبون استُخدم بالكامل');
-        var discount = c.type === 'percent'
-          ? Math.round(subtotal * c.value / 100)
-          : Math.min(c.value, subtotal);
-        return { code: code, type: c.type, value: c.value, discount: discount };
-      });
+      return sb.rpc('validate_coupon', { p_code: code, p_subtotal: num(subtotal) })
+        .then(function (res) {
+          throwIf(res.error);
+          var c = res.data || {};
+          if (!c.valid) throw new Error(c.message || 'الكوبون غير موجود');
+          var discount = c.type === 'percent'
+            ? Math.round(subtotal * num(c.value) / 100)
+            : Math.min(num(c.value), subtotal);
+          return { code: code, type: c.type, value: num(c.value), discount: discount };
+        });
     },
-    // إنشاء طلب في الداتا بيز مع خصم المخزون وعدّاد الكوبون في عملية واحدة
+    // إنشاء طلب عبر RPC create_order: خصم مخزون وعدّاد كوبون وإشعار
+    // في عملية واحدة ذرية. أي فشل يرمي خطأ وشبكة أمان layout.js تشتغل.
     placeOrder: function (order) {
-      if (!db) return Promise.reject(new Error('not-configured'));
-      order.customerUid = user ? user.uid : null;
-      order.customerEmail = user ? user.email : '';
-      var byProduct = {};
-      order.items.forEach(function (c) {
-        var pid = c.productId || c.id;
-        byProduct[pid] = (byProduct[pid] || 0) + c.qty;
-      });
-      var pids = Object.keys(byProduct);
-      return F.runTransaction(db, function (tx) {
-        var reads = pids.map(function (pid) {
-          return tx.get(F.doc(db, 'products', pid));
-        });
-        var couponRead = order.coupon
-          ? tx.get(F.doc(db, 'coupons', order.coupon.code))
-          : Promise.resolve(null);
-        return Promise.all(reads.concat([couponRead])).then(function (snaps) {
-          snaps.slice(0, pids.length).forEach(function (snap, i) {
-            if (!snap.exists()) return;
-            var stock = snap.data().stock;
-            if (stock != null && stock < byProduct[pids[i]]) {
-              throw new Error('الكمية المتوفرة من «' + snap.data().name + '» لا تكفي');
-            }
-          });
-          order.stockItems = {};
-          snaps.slice(0, pids.length).forEach(function (snap, i) {
-            var stock = snap.exists() ? snap.data().stock : null;
-            if (stock != null) {
-              var left = stock - byProduct[pids[i]];
-              order.stockItems[pids[i]] = byProduct[pids[i]];
-              tx.update(F.doc(db, 'products', pids[i]),
-                { stock: left, available: left > 0 });
-            }
-          });
-          var couponSnap = snaps[snaps.length - 1];
-          if (order.coupon && couponSnap && couponSnap.exists()) {
-            tx.update(F.doc(db, 'coupons', order.coupon.code),
-              { usedCount: (couponSnap.data().usedCount || 0) + 1 });
-          }
-          tx.set(F.doc(db, 'orders', order.id), Object.assign({}, order, {
-            createdAtServer: F.serverTimestamp()
-          }));
-          tx.set(F.doc(db, 'tracking', order.id), {
-            id: order.id, phoneHash: phoneHash(order.id, (order.customer || {}).phone),
-            status: order.status, createdAt: order.createdAt,
-            items: order.items.map(function (i) { return { name: i.name, variant: i.variant || '', qty: i.qty, price: i.price }; }),
-            total: (order.totals.net || 0) + (order.totals.shipping || 0),
-            deposit: order.totals.deposit || 0, remaining: order.totals.remaining || 0,
-            deliveryMethod: (order.customer || {}).deliveryMethod || 'توصيل'
-          });
-        });
-      }).catch(function (err) { noteSideError(err); throw err; }).then(function () {
-        if (user) {
-          var nowIso = new Date().toISOString();
-          F.setDoc(notifDoc(user.uid, order.id), {
-            type: 'order', orderId: order.id, status: order.status || 'جديد', read: false,
-            text: notifText(order.id, order.status),
-            createdAt: nowIso, updatedAt: nowIso
-          }).catch(function () {});
+      if (!sb) return Promise.reject(new Error('not-configured'));
+      var t = order.totals || {};
+      var cust = order.customer || {};
+      function uploadProof() {
+        if (!order.proof || !/^data:/.test(order.proof)) {
+          return Promise.resolve(order.proofPath || null);
         }
+        // رفع إثبات الديبوزيت لbucket خاص؛ لو الرفع فشل الطلب نفسه ما يضيعش
+        try {
+          var parts = order.proof.split(',');
+          var mime = (parts[0].match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
+          var bin = atob(parts[1] || '');
+          var bytes = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          var ext = mime.indexOf('png') !== -1 ? 'png' : 'jpg';
+          var path = 'proofs/' + Date.now().toString(36) + '-' +
+            Math.random().toString(36).slice(2, 10) + '.' + ext;
+          return sb.storage.from('order-proofs')
+            .upload(path, new Blob([bytes], { type: mime }), { contentType: mime })
+            .then(function (res) { return res.error ? null : path; })
+            .catch(function () { return null; });
+        } catch (e) { return Promise.resolve(null); }
+      }
+      var DETAIL_BY_VARIANT = {
+        '100': 'bottles100', '50': 'bottles50', '30': 'bottles30',
+        'plain30': 'sample30', 'plain50': 'sample50',
+        'tester10': 'tester10', 'tester5': 'tester5'
+      };
+      var stockItems = [];
+      (order.items || []).forEach(function (c) {
+        var pid = c.productId || c.id;
+        if (!pid) return;
+        var item = { product_id: pid, qty: c.qty || 1 };
+        // مفتاح الحجم من آخر جزء في id السلة (pf-1-100) أو من اسم المتغير
+        var suffix = String(c.id || '').slice(String(pid).length + 1);
+        if (DETAIL_BY_VARIANT[suffix]) item.detail_key = DETAIL_BY_VARIANT[suffix];
+        stockItems.push(item);
+      });
+      return uploadProof().then(function (proofPath) {
+        var payload = {
+          customer_id: customerId || null,
+          customer_uid: user ? user.uid : null,
+          customer_email: user && !syntheticPhone(user.email) ? user.email : '',
+          customer_name: cust.name || '',
+          customer_phone: cust.phone || '',
+          // تفاصيل التوصيل كاملة JSON عشان الداشبورد يعرضها زي ما هي
+          customer_address: JSON.stringify({
+            address: cust.address || '', governorate: cust.governorate || '',
+            zone: cust.zone || '', deliveryMethod: cust.deliveryMethod || 'توصيل',
+            notes: cust.notes || ''
+          }),
+          items: (order.items || []).map(function (c) {
+            return {
+              product_id: c.productId || c.id, id: c.id, name: c.name,
+              variant: c.variant || '', qty: c.qty || 1, price: c.price,
+              original: c.original, image: c.image || ''
+            };
+          }),
+          subtotal: num(t.subtotal), shipping: num(t.shipping),
+          discount: num(t.discount),
+          total: num(t.net) + num(t.shipping),
+          coupon_code: order.coupon ? order.coupon.code : null,
+          customer_discount_percent: profile ? num(profile.discountPercent) : null,
+          deposit_type: (order.depositChoice || '') + '|' + (order.depositMethod || ''),
+          deposit_amount: num(t.deposit),
+          payment_method: order.payMethod || '',
+          proof_image_path: proofPath,
+          stock_items: stockItems,
+          source: 'storefront'
+        };
+        return sb.rpc('create_order', { payload: payload });
+      }).then(function (res) {
+        throwIf(res.error);
+        var newId = res.data;
+        if (!newId) throw new Error('تسجيل الطلب مكملش');
+        order.id = newId;
+        order.status = 'جديد';
         if (!user) {
           var list = pendingOrders();
-          list.push({ id: order.id, phone: (order.customer || {}).phone || '' });
+          list.push({ id: newId, phone: cust.phone || '' });
           pendingSave(list.slice(-20));
         }
+        return newId;
       });
     },
     // ---------- إحصائيات وحضور ----------
     trackEvent: function (ev) {
-      if (!db || sideWritesOff()) return Promise.resolve();
-      ev = clean(ev || {});
-      ev.uid = user ? user.uid : null;
-      if (user && !ev.personName) ev.personName = (profile && profile.name) || user.displayName || 'عميل مسجل';
-      if (user && !ev.personPhone) ev.personPhone = (profile && profile.phone) || syntheticPhone(user.email) || '';
-      ev.createdAt = new Date().toISOString();
-      ev.day = ev.createdAt.slice(0, 10);
-      return F.addDoc(F.collection(db, 'analytics'), ev).catch(noteSideError);
+      if (!sb) return Promise.resolve();
+      ev = ev || {};
+      var row = {
+        visitor_id: ev.visitorId || null,
+        session_id: ev.sessionId || null,
+        customer_id: customerId || null,
+        user_name: ev.personName ||
+          (user ? ((profile && profile.name) || user.displayName || 'عميل مسجل') : 'زائر'),
+        event_type: ev.type || null,
+        page: ev.page || null,
+        page_name_ar: ev.pageTitle || null,
+        product_id: ev.productId || null,
+        order_id: ev.orderId || null,
+        device: ev.device || null,
+        source: ev.source || 'direct',
+        utm: clean({
+          medium: ev.utmMedium || '', campaign: ev.utmCampaign || '',
+          sourceLabel: ev.sourceLabel || '',
+          personPhone: ev.personPhone ||
+            (profile && profile.phone) || (user && syntheticPhone(user.email)) || '',
+          personEmail: ev.personEmail || '',
+          productName: ev.productName || ''
+        })
+      };
+      return sb.from('analytics_events').insert(row)
+        .then(function () {}, function () {});
     },
     heartbeat: function (sessionId, page, extra) {
-      if (!db || !sessionId || sideWritesOff()) return Promise.resolve();
-      var doc = Object.assign({}, extra || {}, {
-        page: page || '', uid: user ? user.uid : null,
-        lastSeen: new Date().toISOString(), ts: Date.now()
-      });
-      if (user && !doc.personName) doc.personName = (profile && profile.name) || user.displayName || 'عميل مسجل';
-      if (user && !doc.personPhone) doc.personPhone = (profile && profile.phone) || syntheticPhone(user.email) || '';
-      return F.setDoc(F.doc(db, 'presence', sessionId), clean(doc), { merge: true }).catch(noteSideError);
+      if (!sb || !sessionId) return Promise.resolve();
+      extra = extra || {};
+      // insert-only: مفتاح فريد لكل نبضة، والداشبورد بيجمع الأحدث لكل زائر
+      var row = {
+        session_id: sessionId + ':' + Date.now().toString(36),
+        visitor_id: extra.visitorId || sessionId,
+        user_name: extra.personName ||
+          (user ? ((profile && profile.name) || user.displayName || 'عميل مسجل') : 'زائر'),
+        page: page || extra.page || '',
+        page_name_ar: extra.pageTitle || '',
+        device: extra.device || ''
+      };
+      return sb.from('presence_sessions').insert(row)
+        .then(function () {}, function () {});
     },
     watchMaintenance: function (fn) {
-      if (!db) { fn(false); return function () {}; }
-      return F.onSnapshot(F.doc(db, 'settings', 'store'), function (snap) {
-        fn(Boolean(snap.exists() && snap.data().maintenance));
-      }, function () { fn(false); });
+      if (!sb) { fn(false); return function () {}; }
+      var alive = true;
+      function load() {
+        sb.from('store_settings').select('value').eq('key', 'maintenance').maybeSingle()
+          .then(function (res) {
+            if (alive) fn(Boolean(!res.error && res.data && res.data.value === true));
+          }).catch(function () { if (alive) fn(false); });
+      }
+      load();
+      var poll = setInterval(load, 30000);
+      return function () { alive = false; clearInterval(poll); };
     },
     listReviews: function () {
-      if (!db) return Promise.resolve([]);
-      return F.getDocs(F.collection(db, 'reviews')).then(function (snap) {
-        var list = [];
-        snap.forEach(function (d) { var v = d.data(); if (v.approved !== false) list.push(Object.assign({ id: d.id }, v)); });
-        list.sort(function (a,b){ return String(b.createdAt||'').localeCompare(String(a.createdAt||'')); });
-        return list.slice(0, 12);
-      }).catch(function () { return []; });
+      if (!sb) return Promise.resolve([]);
+      return sb.from('reviews').select('*').eq('approved', true)
+        .order('created_at', { ascending: false }).limit(12)
+        .then(function (res) {
+          if (res.error) return [];
+          return (res.data || []).map(reviewFromRow);
+        }).catch(function () { return []; });
     },
     logActivity: function (productId) {
-      if (!db || !user || sideWritesOff()) return Promise.resolve();
+      if (!sb || !user || !customerId) return Promise.resolve();
       var today = new Date().toISOString().slice(0, 10);
       var patch = {};
       var lastDay = '';
       try { lastDay = localStorage.getItem('mazij_lastvisit_day') || ''; } catch (e) {}
       if (lastDay !== today) {
-        patch.lastVisit = new Date().toISOString();
+        patch.last_visit = new Date().toISOString();
         try { localStorage.setItem('mazij_lastvisit_day', today); } catch (e) {}
       }
       if (productId) {
@@ -457,209 +780,296 @@
         if (current[0] !== productId) {
           var viewed = current.filter(function (x) { return x !== productId; });
           viewed.unshift(productId);
-          patch.viewedProducts = viewed.slice(0, 20);
-          if (profile) profile.viewedProducts = patch.viewedProducts;
+          patch.viewed_products = viewed.slice(0, 20);
+          if (profile) profile.viewedProducts = patch.viewed_products;
         }
       }
       if (!Object.keys(patch).length) return Promise.resolve();
-      return F.setDoc(F.doc(db, 'users', user.uid), patch, { merge: true }).catch(noteSideError);
+      return sb.from('customers').update(patch).eq('id', customerId)
+        .then(function () {}, function () {});
     },
     // أدوات الداشبورد
     admin: {
-      listAnalytics: function () {
-        var q = F.query(F.collection(db, 'analytics'), F.orderBy('createdAt', 'desc'), F.limit(200));
-        return F.getDocs(q).then(function (snap) {
-          var list = [];
-          snap.forEach(function (d) { list.push(Object.assign({ docId: d.id }, d.data())); });
-          return list;
-        });
+      listAnalytics: function (limit) {
+        return sb.from('analytics_events').select('*')
+          .order('created_at', { ascending: false }).limit(limit || 200)
+          .then(function (res) {
+            throwIf(res.error);
+            return (res.data || []).map(eventFromRow);
+          });
       },
       watchAnalytics: function (fn) {
-        var q = F.query(F.collection(db, 'analytics'), F.orderBy('createdAt', 'desc'), F.limit(500));
-        return F.onSnapshot(q, function (snap) {
-          var list = [];
-          snap.forEach(function (d) { list.push(Object.assign({ docId: d.id }, d.data())); });
-          fn(list);
-        }, function () { fn([]); });
+        var alive = true;
+        function load() {
+          api.admin.listAnalytics(500)
+            .then(function (list) { if (alive) fn(list); })
+            .catch(function () { if (alive) fn([]); });
+        }
+        load();
+        var poll = setInterval(load, 30000);
+        return function () { alive = false; clearInterval(poll); };
       },
       listReviews: function () {
-        return F.getDocs(F.collection(db, 'reviews')).then(function (snap) {
-          var list = [];
-          snap.forEach(function (d) { list.push(Object.assign({ id: d.id }, d.data())); });
-          list.sort(function (a,b){ return String(b.createdAt||'').localeCompare(String(a.createdAt||'')); });
-          return list;
-        });
+        return sb.from('reviews').select('*')
+          .order('created_at', { ascending: false })
+          .then(function (res) {
+            throwIf(res.error);
+            return (res.data || []).map(reviewFromRow);
+          });
       },
       saveReview: function (r) {
         var id = r.id || ('rev-' + Date.now().toString(36));
-        var copy = Object.assign({}, r); delete copy.id;
-        return F.setDoc(F.doc(db, 'reviews', id), clean(copy), { merge: true });
+        function upsert(imagePath) {
+          var row = {
+            id: id, approved: r.approved !== false,
+            text: r.text || '', customer_name: r.name || '',
+            image_path: imagePath
+          };
+          // stars مش عمود في المخطط الحالي؛ لو اتضاف (schema-additions)
+          // هيتحفظ، ولو مش موجود إعادة المحاولة من غيره
+          var withStars = Object.assign({}, row, { stars: r.stars || 5 });
+          return sb.from('reviews').upsert(withStars).then(function (res) {
+            if (res.error && /stars/.test(res.error.message || '')) {
+              return sb.from('reviews').upsert(row)
+                .then(function (res2) { throwIf(res2.error); });
+            }
+            throwIf(res.error);
+          });
+        }
+        if (r.image && /^data:/.test(r.image)) {
+          var parts = r.image.split(',');
+          var bin = atob(parts[1] || '');
+          var bytes = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          var path = id + '.jpg';
+          return sb.storage.from('review-images')
+            .upload(path, new Blob([bytes], { type: 'image/jpeg' }),
+              { contentType: 'image/jpeg', upsert: true })
+            .then(function (res) {
+              throwIf(res.error);
+              return upsert(path);
+            });
+        }
+        return upsert(r.image || null);
       },
-      deleteReview: function (id) { return F.deleteDoc(F.doc(db, 'reviews', id)); },
-      deleteActivity: function (id) { return F.deleteDoc(F.doc(db, 'analytics', id)); },
+      deleteReview: function (id) {
+        return sb.from('reviews').delete().eq('id', id)
+          .then(function (res) { throwIf(res.error); });
+      },
+      deleteActivity: function (id) {
+        return sb.from('analytics_events').delete().eq('id', id)
+          .then(function (res) { throwIf(res.error); });
+      },
       clearActivity: function () {
-        return F.getDocs(F.collection(db, 'analytics')).then(function (snap) {
-          var jobs = [];
-          snap.forEach(function (d) { jobs.push(F.deleteDoc(F.doc(db, 'analytics', d.id))); });
-          return Promise.all(jobs);
-        });
+        return sb.from('analytics_events').delete().gte('id', 0)
+          .then(function (res) { throwIf(res.error); });
       },
       watchPresence: function (fn) {
-        var q = F.query(F.collection(db, 'presence'), F.where('ts', '>', Date.now() - 240000));
-        return F.onSnapshot(q, function (snap) {
-          var now = Date.now(), online = [];
-          snap.forEach(function (d) {
-            var v = d.data();
-            if (v.ts && now - v.ts < 240000) online.push(Object.assign({ sessionId: d.id }, v));
-          });
-          fn(online);
-        }, function () { fn([]); });
+        var alive = true;
+        function load() {
+          var since = new Date(Date.now() - 240000).toISOString();
+          sb.from('presence_sessions').select('*')
+            .gte('last_seen', since).order('last_seen', { ascending: false }).limit(300)
+            .then(function (res) {
+              if (!alive) return;
+              if (res.error) { fn([]); return; }
+              var byVisitor = {}, online = [];
+              (res.data || []).forEach(function (r) {
+                var key = r.visitor_id || String(r.session_id || '').split(':')[0];
+                if (byVisitor[key]) return;
+                byVisitor[key] = true;
+                online.push({
+                  sessionId: r.session_id, visitorId: r.visitor_id,
+                  personName: r.user_name || 'زائر', page: r.page || '',
+                  pageTitle: r.page_name_ar || '', device: r.device || '',
+                  lastSeen: r.last_seen, ts: new Date(r.last_seen).getTime()
+                });
+              });
+              fn(online);
+            }).catch(function () { if (alive) fn([]); });
+        }
+        load();
+        var channel = sb.channel('mazij-presence')
+          .on('postgres_changes',
+            { event: 'INSERT', schema: 'public', table: 'presence_sessions' }, load)
+          .subscribe();
+        var poll = setInterval(load, 60000);
+        return function () {
+          alive = false; clearInterval(poll);
+          sb.removeChannel(channel);
+        };
       },
-      listOrders: function () {
-        var q = F.query(F.collection(db, 'orders'), F.orderBy('createdAt', 'desc'), F.limit(500));
-        return F.getDocs(q).then(function (snap) {
-          var list = [];
-          snap.forEach(function (d) { list.push(Object.assign({ docId: d.id }, d.data())); });
-          return list;
-        });
+      listOrders: function (limit) {
+        return sb.from('orders').select('*')
+          .order('created_at', { ascending: false }).limit(limit || 500)
+          .then(function (res) {
+            throwIf(res.error);
+            var orders = (res.data || []).map(orderFromRow);
+            var proofPaths = orders
+              .filter(function (o) { return o.proofPath && !/^(https?:|data:)/.test(o.proofPath); })
+              .map(function (o) { return o.proofPath; });
+            orders.forEach(function (o) {
+              if (/^(https?:|data:)/.test(o.proofPath)) o.proof = o.proofPath;
+            });
+            if (!proofPaths.length) return orders;
+            // إثباتات الديبوزيت في bucket خاص: روابط موقعة مؤقتة للداشبورد
+            return sb.storage.from('order-proofs')
+              .createSignedUrls(proofPaths, 3600)
+              .then(function (signed) {
+                var byPath = {};
+                (signed.data || []).forEach(function (s) {
+                  if (s.signedUrl) byPath[s.path] = s.signedUrl;
+                });
+                orders.forEach(function (o) {
+                  if (byPath[o.proofPath]) o.proof = byPath[o.proofPath];
+                });
+                return orders;
+              }).catch(function () { return orders; });
+          });
       },
       watchOrders: function (fn) {
-        var q = F.query(F.collection(db, 'orders'), F.orderBy('createdAt', 'desc'), F.limit(100));
-        return F.onSnapshot(q, function (snap) {
-          var list = [];
-          snap.forEach(function (d) { list.push(Object.assign({ docId: d.id }, d.data())); });
-          fn(list);
-        });
+        var alive = true;
+        function load() {
+          api.admin.listOrders(100)
+            .then(function (list) { if (alive) fn(list); })
+            .catch(function () {});
+        }
+        load();
+        var channel = sb.channel('mazij-admin-orders')
+          .on('postgres_changes',
+            { event: '*', schema: 'public', table: 'orders' }, load)
+          .subscribe();
+        var poll = setInterval(load, 60000);
+        return function () {
+          alive = false; clearInterval(poll);
+          sb.removeChannel(channel);
+        };
       },
       deleteOrder: function (order) {
-        var pre = order.customerUid ? orderNotifs(order.customerUid, order.id) : Promise.resolve([]);
-        return pre.then(function (ids) {
-          var batch = F.writeBatch(db);
-          batch.delete(F.doc(db, 'orders', order.id));
-          if (order.customerUid) {
-            batch.delete(notifDoc(order.customerUid, order.id));
-            ids.forEach(function (id) {
-              batch.delete(F.doc(db, 'users', order.customerUid, 'notifications', id));
-            });
-          }
-          return batch.commit();
-        });
+        // RPC بيرجع المخزون واستخدام الكوبون ويمسح الإشعارات في عملية واحدة
+        return sb.rpc('admin_delete_order', { p_order_id: order.id })
+          .then(function (res) { throwIf(res.error); });
       },
       markOrderSeen: function (order) {
-        return F.updateDoc(F.doc(db, 'orders', order.id), { seen: true });
+        return sb.from('orders').update({ seen: true }).eq('id', order.id)
+          .then(function (res) { throwIf(res.error); });
       },
       setOrderStatus: function (order, status) {
-        var pre = order.customerUid ? orderNotifs(order.customerUid, order.id) : Promise.resolve([]);
-        return pre.then(function (oldIds) {
-        var batch = F.writeBatch(db);
-        batch.update(F.doc(db, 'orders', order.id), { status: status });
-        batch.set(F.doc(db, 'tracking', order.id), {
-          id: order.id,
-          phoneHash: phoneHash(order.id, (order.customer || {}).phone),
-          status: status, createdAt: order.createdAt || new Date().toISOString(),
-          items: (order.items || []).map(function (i) { return { name: i.name, variant: i.variant || '', qty: i.qty, price: i.price }; }),
-          total: ((order.totals || {}).net || 0) + ((order.totals || {}).shipping || 0),
-          deposit: (order.totals || {}).deposit || 0,
-          remaining: (order.totals || {}).remaining || 0,
-          deliveryMethod: (order.customer || {}).deliveryMethod || 'توصيل',
-          updatedAt: new Date().toISOString()
-        }, { merge: true });
-        if (order.customerUid) {
-          // نفس إشعار الطلب يتحدث، والمكرر القديم يتحذف، والمنتهي يختفي
-          oldIds.forEach(function (id) {
-            if (id !== String(order.id)) {
-              batch.delete(F.doc(db, 'users', order.customerUid, 'notifications', id));
-            }
-          });
-          if (DONE_STATUSES.indexOf(status) !== -1) {
-            batch.delete(notifDoc(order.customerUid, order.id));
-          } else {
-            var nowIso = new Date().toISOString();
-            batch.set(notifDoc(order.customerUid, order.id), {
-              type: 'order', orderId: order.id, status: status, read: false,
-              text: notifText(order.id, status),
-              createdAt: nowIso, updatedAt: nowIso
-            });
-          }
-        }
-        if (status === 'ملغي' && order.status !== 'ملغي') {
-          var byProduct = order.stockItems || {};
-          Object.keys(byProduct).forEach(function (pid) {
-            batch.update(F.doc(db, 'products', pid),
-              { stock: F.increment(byProduct[pid]), available: true });
-          });
-        }
-        return batch.commit();
-        });
+        // RPC بيحدث الحالة ويبعت إشعار العميل. ملحوظة: إلغاء الطلب هنا
+        // مش بيرجع المخزون (زي السلوك القديم كان بيرجعه عند الإلغاء) —
+        // استرجاع المخزون بيحصل عند حذف الطلب من admin_delete_order.
+        return sb.rpc('admin_set_order_status', {
+          p_order_id: order.id, p_status: status
+        }).then(function (res) { throwIf(res.error); });
       },
       saveProduct: function (p) {
-        return F.setDoc(F.doc(db, 'products', p.id), p, { merge: true });
+        return sb.from('products').upsert(productToRow(p))
+          .then(function (res) { throwIf(res.error); });
       },
-      deleteProduct: function (id) { return F.deleteDoc(F.doc(db, 'products', id)); },
+      deleteProduct: function (id) {
+        return sb.from('products').delete().eq('id', id)
+          .then(function (res) { throwIf(res.error); });
+      },
       listCoupons: function () {
-        return F.getDocs(F.collection(db, 'coupons')).then(function (snap) {
-          var list = [];
-          snap.forEach(function (d) { list.push(Object.assign({ code: d.id }, d.data())); });
-          return list;
-        });
+        return sb.from('coupons').select('*').order('created_at', { ascending: false })
+          .then(function (res) {
+            throwIf(res.error);
+            return (res.data || []).map(couponFromRow);
+          });
       },
       saveCoupon: function (c) {
-        var code = c.code; delete c.code;
-        return F.setDoc(F.doc(db, 'coupons', code), c, { merge: true });
+        var row = {
+          code: String(c.code || '').trim().toUpperCase(),
+          type: c.type, value: num(c.value), active: c.active !== false,
+          expires_at: c.expiresAt || null,
+          min_order: c.minOrder ? num(c.minOrder) : null,
+          usage_limit: c.usageLimit != null ? num(c.usageLimit) : null,
+          used_count: num(c.usedCount)
+        };
+        return sb.from('coupons').upsert(row)
+          .then(function (res) { throwIf(res.error); });
       },
-      deleteCoupon: function (code) { return F.deleteDoc(F.doc(db, 'coupons', code)); },
+      deleteCoupon: function (code) {
+        return sb.from('coupons').delete().eq('code', code)
+          .then(function (res) { throwIf(res.error); });
+      },
       listCustomers: function () {
-        return F.getDocs(F.collection(db, 'users')).then(function (snap) {
-          var list = [];
-          snap.forEach(function (d) { if (!d.data().deleted) list.push(Object.assign({ uid: d.id }, d.data())); });
-          list.sort(function (a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
-          return list;
-        });
+        return sb.from('customers').select('*').eq('deleted', false)
+          .order('created_at', { ascending: false })
+          .then(function (res) {
+            throwIf(res.error);
+            return (res.data || []).map(function (r) {
+              return customerFromRow(r, [], []);
+            });
+          });
       },
       deleteCustomer: function (uid) {
-        return F.setDoc(F.doc(db, 'users', uid),
-          { deleted: true, deletedAt: new Date().toISOString() });
+        return sb.from('customers').update({ deleted: true }).eq('id', uid)
+          .then(function (res) { throwIf(res.error); });
       },
       setCustomerOffer: function (uid, discountPercent, offerNote) {
-        return F.setDoc(F.doc(db, 'users', uid),
-          { discountPercent: discountPercent || 0, offerNote: offerNote || '' }, { merge: true });
+        return sb.from('customers').update({
+          discount_percent: discountPercent || 0, offer_note: offerNote || ''
+        }).eq('id', uid).then(function (res) { throwIf(res.error); });
       },
       saveSettings: function (s) {
-        return F.setDoc(F.doc(db, 'settings', 'store'), s, { merge: true });
+        var rows = Object.keys(s || {}).map(function (k) {
+          return { key: k, value: s[k] };
+        });
+        if (!rows.length) return Promise.resolve();
+        return sb.from('store_settings').upsert(rows)
+          .then(function (res) { throwIf(res.error); });
       },
       getAdmins: function () { return refreshAdmins(); },
-      // حفظ قائمة الأدمنز كاملة (بدون merge عشان الإزالة تشتغل).
-      // القواعد تسمح للأدمن الرئيسي بس؛ هنا كمان بنتحقق قبل الإرسال.
+      // حفظ قائمة الأدمنز كاملة (حذف الغائب وإضافة الجديد).
+      // الأدمن الرئيسي بس، وRLS بتشترط is_admin() للحساب الحالي.
       saveAdmins: function (list) {
         if (!api.isMainAdmin()) return Promise.reject(new Error('main-admin-only'));
         var cleanList = cleanAdmins(list);
-        return F.setDoc(F.doc(db, 'settings', 'admins'), Object.assign({}, cleanList, {
-          updatedAt: new Date().toISOString(),
-          updatedBy: normEmail(user.email)
-        })).then(function () {
+        var desired = {};
+        cleanList.adminEmails.forEach(function (e) { desired[e] = { email: e, phone: null }; });
+        cleanList.adminPhones.forEach(function (ph) {
+          var email = ph + '@customers.mazij-store.app';
+          desired[email] = { email: email, phone: ph };
+        });
+        return sb.from('admins').select('email,phone').then(function (res) {
+          throwIf(res.error);
+          var existing = {};
+          (res.data || []).forEach(function (r) { existing[normEmail(r.email)] = r; });
+          var jobs = [];
+          Object.keys(existing).forEach(function (email) {
+            if (email !== mainAdminEmail() && !desired[email]) {
+              jobs.push(sb.from('admins').delete().eq('email', email));
+            }
+          });
+          Object.keys(desired).forEach(function (email) {
+            if (!existing[email]) {
+              jobs.push(sb.from('admins').insert(
+                Object.assign({ role: 'admin' }, desired[email])));
+            }
+          });
+          return Promise.all(jobs);
+        }).then(function (results) {
+          (results || []).forEach(function (r) { if (r) throwIf(r.error); });
           admins = cleanList;
           emit();
           return admins;
         });
       },
       seedProducts: function (products, sections, settings) {
+        var rows = products.map(productToRow);
         var chunks = [];
-        for (var i = 0; i < products.length; i += 100) chunks.push(products.slice(i, i + 100));
+        for (var i = 0; i < rows.length; i += 100) chunks.push(rows.slice(i, i + 100));
         var chain = Promise.resolve();
         chunks.forEach(function (chunk) {
           chain = chain.then(function () {
-            var batch = F.writeBatch(db);
-            chunk.forEach(function (p) {
-              var copy = Object.assign({}, p);
-              if (copy.stock === undefined) copy.stock = null;
-              batch.set(F.doc(db, 'products', p.id), clean(copy), { merge: true });
-            });
-            return batch.commit();
+            return sb.from('products').upsert(chunk)
+              .then(function (res) { throwIf(res.error); });
           });
         });
         return chain.then(function () {
-          return F.setDoc(F.doc(db, 'settings', 'store'),
-            clean(Object.assign({}, settings, { sections: sections })), { merge: true });
+          return api.admin.saveSettings(
+            Object.assign({}, settings, { sections: sections }));
         });
       }
     }
@@ -668,136 +1078,147 @@
 
   if (!configured) { resolveReady(null); resolveProducts(false); return; }
 
-  Promise.all([
-    import(SDK + 'firebase-app.js'),
-    import(SDK + 'firebase-auth.js'),
-    import(SDK + 'firebase-firestore.js')
-  ]).then(function (mods) {
-    F = Object.assign({}, mods[0], mods[1], mods[2]);
-    app = F.initializeApp(cfg);
-    auth = F.getAuth(app);
-    // حفظ تسجيل الدخول على الجهاز (العميل والإدارة) دون إعادة دخول كل مرة
-    F.setPersistence(auth, F.browserLocalPersistence).catch(function () {});
-    db = F.getFirestore(app);
+  import(SDK).then(function (mod) {
+    sb = mod.createClient(cfg.url, cfg.publishableKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    });
 
-    // مزامنة المنتجات والإعدادات من الداتا بيز (مع كاش محلي)
-    // حماية الحصة: قراءة كل المنتجات (~198 مستند) في كل فتح صفحة كانت
-    // بتاكل حصة القراءة اليومية؛ للزائر نزامن مرة كل ساعة ونعتمد الكاش
-    // المحلي بينهما، والداشبورد دايمًا بيقرأ طازج.
+    // مزامنة المنتجات والإعدادات من الداتا بيز (مع كاش محلي).
+    // للزائر نزامن مرة كل ساعة ونعتمد الكاش المحلي بينهما زي إصلاح الحصة،
+    // والداشبورد دايمًا بيقرأ طازج. لو الجداول لسه فاضية/مش موجودة الموقع
+    // بيكمل بكتالوج seed المحلي من غير ما يقع.
     var isAdminPage = /admin\.html/.test(location.pathname);
     var lastSync = 0;
     try { lastSync = Number(localStorage.getItem('mazij_products_sync_at') || 0); } catch (e) {}
     var syncFresh = !isAdminPage && lastSync && (Date.now() - lastSync < 3600 * 1000);
-    var sync = syncFresh ? Promise.resolve().then(function () { resolveProducts(true); }) : Promise.all([
-      F.getDocs(F.collection(db, 'products')),
-      F.getDoc(F.doc(db, 'settings', 'store'))
-    ]).then(function (res) {
-      var snap = res[0], settingsSnap = res[1];
-      if (!snap.empty) {
-        var products = [];
-        snap.forEach(function (d) { products.push(Object.assign({ id: d.id }, d.data())); });
-        products.sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); });
-        // نوتات العطور مصدرها كتالوج الموقع: تُفرض من الـseed حتى لا تضيع
-        // لو نسخة الداتا بيز أقدم منها (قبل إعادة رفع المنتجات من الداشبورد)
-        var seedNotes = {};
-        ((window.MAZIJ_SEED || {}).products || []).forEach(function (sp) {
-          if (sp.notes) seedNotes[sp.id] = sp.notes;
-        });
-        products.forEach(function (p) {
-          if (seedNotes[p.id]) p.notes = seedNotes[p.id];
-        });
-        MazijStore.saveProducts(products);
-      }
-      if (settingsSnap.exists()) {
-        var s = settingsSnap.data();
-        if (s.sections) MazijStore.saveSections(s.sections);
-        var copy = Object.assign({}, s); delete copy.sections;
-        MazijStore.saveSettings(Object.assign({}, MazijStore.getSettings(), copy));
-      }
-      try { localStorage.setItem('mazij_products_sync_at', String(Date.now())); } catch (e) {}
+    if (syncFresh) {
       resolveProducts(true);
-    }).catch(function (err) { noteSideError(err); resolveProducts(false); });
-    setTimeout(function () { resolveProducts(false); }, 3500);
-    void sync;
-
-    var profileWatch = null;
-    function forceDeletedSignOut(ref) {
-      try { localStorage.setItem('mazij_account_deleted_v1', '1'); } catch (e) {}
-      if (profileWatch) { profileWatch(); profileWatch = null; }
-      profile = null;
-      // مسح علامة الحذف عشان يقدر يعمل حساب جديد بنفس البيانات بعد كده
-      F.deleteDoc(ref).catch(function () {}).then(function () { return F.signOut(auth); })
-        .then(function () {
-          document.dispatchEvent(new CustomEvent('mazij:account-deleted'));
-        }).catch(function () {});
-    }
-    F.onAuthStateChanged(auth, function (u) {
-      user = u;
-      if (profileWatch) { profileWatch(); profileWatch = null; }
-      if (!u) {
-        profile = null;
-        admins = cleanAdmins(null);
-        if (adminsWatch) { adminsWatch(); adminsWatch = null; }
-        emit(); resolveReady(null); return;
-      }
-      // قائمة الأدمنز تتحمّل قبل إعلان حالة الدخول عشان البوابة ما تومضش
-      // «مش أدمن» لأدمن مضاف، وبعدها متابعة حية لأي تغيير في القائمة
-      var adminsReady = refreshAdmins().then(function () { watchAdmins(); });
-      function finishAuth() {
-        adminsReady.then(function () { emit(); resolveReady(user); });
-      }
-      var ref = F.doc(db, 'users', u.uid);
-      F.getDoc(ref).then(function (snap) {
-        if (snap.exists() && snap.data().deleted) {
-          forceDeletedSignOut(ref); resolveReady(null); return;
-        }
-        if (snap.exists()) {
-          profile = snap.data();
-          var merged = Array.from(new Set([].concat(profile.favorites || [], favLocal())));
-          if (merged.length !== (profile.favorites || []).length) {
-            profile.favorites = merged;
-            F.setDoc(ref, { favorites: merged }, { merge: true }).catch(function () {});
-          }
-          favSave(profile.favorites || []);
-        } else {
-          var synthetic = /@customers\.mazij-store\.app$/.test(u.email || '');
-          profile = {
-            name: u.displayName || '', email: synthetic ? '' : (u.email || ''),
-            phone: synthetic ? String(u.email).split('@')[0] : '',
-            addresses: [], favorites: favLocal(), createdAt: new Date().toISOString()
-          };
-          F.setDoc(ref, profile).catch(function () {});
-        }
-        // لو الإدارة حذفت الحساب وهو مسجل، يخرج فورًا
-        profileWatch = F.onSnapshot(ref, function (snap2) {
-          if (snap2.exists() && snap2.data().deleted && user && user.uid === u.uid) {
-            forceDeletedSignOut(ref);
-          }
-        }, function () {});
-        // ربط طلبات اتعملت كضيف من نفس الجهاز بالحساب بعد تسجيل الدخول
-        var pending = pendingOrders();
-        if (pending.length) {
-          Promise.all(pending.map(function (po) {
-            return F.updateDoc(F.doc(db, 'orders', po.id),
-              { customerUid: u.uid, customerEmail: u.email || '' })
-              .then(function () { return F.getDoc(F.doc(db, 'orders', po.id)); })
-              .then(function (snap) {
-                var st = snap.exists() ? (snap.data().status || 'جديد') : 'جديد';
-                if (DONE_STATUSES.indexOf(st) !== -1) return null;
-                var nowIso = new Date().toISOString();
-                return F.setDoc(notifDoc(u.uid, po.id), {
-                  type: 'order', orderId: po.id, status: st, read: false,
-                  text: notifText(po.id, st), createdAt: nowIso, updatedAt: nowIso
-                }).then(function () { return null; });
-              })
-              .catch(function () { return po; });
-          })).then(function (left) {
-            pendingSave(left.filter(Boolean));
-            document.dispatchEvent(new CustomEvent('mazij:orders-claimed'));
+    } else {
+      Promise.all([
+        sb.from('products').select('*').order('sort', { ascending: true }),
+        sb.from('store_settings').select('key,value')
+      ]).then(function (res) {
+        if (!res[0].error && res[0].data && res[0].data.length) {
+          var products = res[0].data.map(productFromRow);
+          var seedNotes = {};
+          ((window.MAZIJ_SEED || {}).products || []).forEach(function (sp) {
+            if (sp.notes) seedNotes[sp.id] = sp.notes;
           });
+          products.forEach(function (p) {
+            if (seedNotes[p.id]) p.notes = seedNotes[p.id];
+            // أسعار الأحجام لو لسه ما اترحلتش لsize_prices ناخدها من الكتالوج
+            if (!p.prices) {
+              var seed = ((window.MAZIJ_SEED || {}).products || [])
+                .find(function (sp) { return sp.id === p.id; });
+              if (seed && seed.prices) p.prices = seed.prices;
+            }
+          });
+          MazijStore.saveProducts(products);
         }
-        finishAuth();
-      }).catch(function () { finishAuth(); });
+        if (!res[1].error && res[1].data && res[1].data.length) {
+          var settings = {};
+          res[1].data.forEach(function (r) { settings[r.key] = r.value; });
+          if (settings.sections) MazijStore.saveSections(settings.sections);
+          var copy = Object.assign({}, settings);
+          delete copy.sections; delete copy.maintenance;
+          MazijStore.saveSettings(Object.assign({}, MazijStore.getSettings(), copy));
+        }
+        try { localStorage.setItem('mazij_products_sync_at', String(Date.now())); } catch (e) {}
+        resolveProducts(true);
+      }).catch(function () { resolveProducts(false); });
+      setTimeout(function () { resolveProducts(false); }, 3500);
+    }
+
+    function forceDeletedSignOut() {
+      try { localStorage.setItem('mazij_account_deleted_v1', '1'); } catch (e) {}
+      profile = null; customerId = null;
+      sb.auth.signOut().then(function () {
+        document.dispatchEvent(new CustomEvent('mazij:account-deleted'));
+      }).catch(function () {});
+    }
+    function claimPendingOrders() {
+      var pending = pendingOrders();
+      if (!pending.length || !customerId) return;
+      Promise.all(pending.map(function (po) {
+        // ربط طلب ضيف بالحساب محتاج RPC claim_guest_order (schema-additions)
+        return sb.rpc('claim_guest_order', {
+          p_order_id: po.id, p_phone: po.phone || ''
+        }).then(function (res) { return res.error ? po : null; })
+          .catch(function () { return po; });
+      })).then(function (left) {
+        pendingSave(left.filter(Boolean));
+        document.dispatchEvent(new CustomEvent('mazij:orders-claimed'));
+      });
+    }
+    function handleUser(authUser) {
+      user = mapUser(authUser);
+      if (!authUser) {
+        profile = null; customerId = null;
+        admins = cleanAdmins(null); adminFlag = false;
+        authSettled = true;
+        emit(); resolveReady(null);
+        return;
+      }
+      var adminsReady = refreshAdmins().then(function () { watchAdmins(); });
+      // مطالبة بصف العميل المرحّل (بنفس الإيميل/الموبايل) لو الـRPC موجود،
+      // وبعدها قراءة الصف المرتبط بالحساب أو إنشاء صف جديد
+      sb.rpc('claim_customer').then(function () {}, function () {})
+        .then(function () {
+          return sb.from('customers').select('*')
+            .eq('auth_user_id', authUser.id).maybeSingle();
+        })
+        .then(function (res) {
+          if (res.error) throw res.error;
+          if (res.data) return res.data;
+          var synthetic = syntheticPhone(user.email);
+          var row = {
+            auth_user_id: authUser.id,
+            name: user.displayName || '',
+            email: synthetic ? null : (user.email || null),
+            phone: synthetic || null
+          };
+          return sb.from('customers').insert(row).select('*').single()
+            .then(function (ins) {
+              if (ins.error) throw ins.error;
+              return ins.data;
+            });
+        })
+        .then(function (row) {
+          if (row.deleted) {
+            forceDeletedSignOut();
+            authSettled = true;
+            resolveReady(null);
+            return null;
+          }
+          customerId = row.id;
+          return loadProfileExtras(row.id).then(function (extras) {
+            var merged = Array.from(new Set(
+              [].concat(extras.favorites || [], favLocal())));
+            profile = customerFromRow(row, extras.addresses, merged);
+            favSave(merged);
+            if (merged.length !== (extras.favorites || []).length) {
+              saveFavoritesRemote(merged);
+            }
+            claimPendingOrders();
+            return adminsReady;
+          });
+        })
+        .then(function () {
+          authSettled = true;
+          emit(); resolveReady(user);
+        })
+        .catch(function () {
+          // فشل تحميل البروفايل ما يوقفش الموقع: الدخول نفسه تم
+          authSettled = true;
+          adminsReady.then(function () { emit(); resolveReady(user); });
+        });
+    }
+    sb.auth.getSession().then(function (res) {
+      handleUser(res.data && res.data.session ? res.data.session.user : null);
+    }).catch(function () { handleUser(null); });
+    sb.auth.onAuthStateChange(function (event, session) {
+      if (event === 'INITIAL_SESSION') return; // getSession غطاها
+      handleUser(session ? session.user : null);
     });
   }).catch(function () { resolveReady(null); resolveProducts(false); });
 })();
