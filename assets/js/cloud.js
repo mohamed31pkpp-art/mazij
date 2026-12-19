@@ -17,7 +17,10 @@
   'use strict';
   var cfg = (window.MAZIJ_CONFIG || {}).supabase || {};
   var configured = Boolean(cfg.url && cfg.publishableKey);
-  var SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+  // إصدار مثبّت بالضبط (كان @2 العائم): تحديثه قرار واعٍ بعد اختبار.
+  // SRI غير متاح مع import() الديناميكي لحزمة +esm؛ الحماية هنا CSP
+  // بيقصر السكربتات على cdn.jsdelivr.net + تثبيت الإصدار.
+  var SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm';
   var sb = null;
   var user = null, profile = null, customerId = null;
   var listeners = [];
@@ -182,11 +185,16 @@
     var detail = {};
     STOCK_DETAIL_KEYS.forEach(function (k) { if (p[k] != null) detail[k] = num(p[k]); });
     return clean({
-      id: p.id, name: p.name, section: p.section, type: p.type, sub: p.sub || null,
+      id: p.id,
+      name: MazijSecurity.cap(p.name, MazijSecurity.limits.productName),
+      section: p.section, type: p.type, sub: p.sub || null,
       price: p.price != null ? num(p.price) : null,
       available: p.available !== false, sort: p.sort || 0,
       image: p.image || ((p.images || [])[0] && !/^data:/.test(p.images[0]) ? p.images[0] : null),
-      images: p.images || [], details: p.details || null,
+      images: (p.images || []).map(function (im) {
+        return MazijSecurity.safeImageUrl(im);
+      }).filter(Boolean).slice(0, 12),
+      details: p.details ? MazijSecurity.cap(p.details, MazijSecurity.limits.details) : null,
       options: p.options || null,
       size_prices: p.prices || null,
       case_included: p.caseIncluded != null ? Boolean(p.caseIncluded) : null,
@@ -260,7 +268,8 @@
     }
     return {
       id: r.id, name: r.customer_name || '', text: r.text || '',
-      image: image, stars: r.stars != null ? num(r.stars) : 5,
+      image: MazijSecurity.safeImageUrl(image),
+      stars: r.stars != null ? num(r.stars) : 5,
       approved: r.approved !== false, createdAt: r.created_at || ''
     };
   }
@@ -333,6 +342,11 @@
   }
   function signUp(email, password, name) {
     var bad = needSb(); if (bad) return bad;
+    email = MazijSecurity.cap(email, MazijSecurity.limits.email);
+    name = MazijSecurity.cap(name, MazijSecurity.limits.name);
+    if (String(password || '').length > MazijSecurity.limits.password) {
+      return Promise.reject(authError(new Error('password should be shorter')));
+    }
     return sb.auth.signUp({
       email: email, password: password,
       options: { data: { name: name || '' } }
@@ -350,6 +364,10 @@
   }
   function signInPassword(email, password) {
     var bad = needSb(); if (bad) return bad;
+    email = MazijSecurity.cap(email, MazijSecurity.limits.email);
+    if (String(password || '').length > MazijSecurity.limits.password) {
+      return Promise.reject(authError(new Error('invalid login credentials')));
+    }
     return sb.auth.signInWithPassword({ email: email, password: password })
       .then(function (res) {
         if (res.error) throw authError(res.error);
@@ -361,7 +379,7 @@
     // Supabase OAuth بيحوّل الصفحة كلها (مش popup زي Firebase) ويرجع لنفس الصفحة
     return sb.auth.signInWithOAuth({
       provider: provider,
-      options: { redirectTo: location.href.split('#')[0] }
+      options: { redirectTo: location.origin + location.pathname }
     }).then(function (res) {
       if (res.error) throw authError(res.error);
       return res.data;
@@ -451,7 +469,20 @@
     onAuth: function (fn) { listeners.push(fn); if (authSettled) fn(user, profile); },
     signIn: function () { return oauth('google'); },
     signOut: function () {
-      return sb ? sb.auth.signOut().then(function () {}) : Promise.resolve();
+      // supabase-js بيمسح توكن الجلسة من localStorage؛ وإحنا نمسح أي
+      // بيانات شخصية محلية (طلبات معلقة/محلية) عشان جهاز مشترك ما يسرّبهاش.
+      var clearLocal = function () {
+        try {
+          localStorage.removeItem('mazij_pending_orders_v1');
+          localStorage.removeItem('mazij_orders_v1');
+          sessionStorage.removeItem('mazij_checkout_idem_v1');
+          sessionStorage.removeItem('mazij_geo');
+        } catch (e) {}
+      };
+      if (!sb) { clearLocal(); return Promise.resolve(); }
+      return sb.auth.signOut().then(clearLocal, function (err) {
+        clearLocal(); throw err;
+      });
     },
     signInFacebook: function () { return oauth('facebook'); },
     // دخول برقم الموبايل وكلمة سر دون رسائل تأكيد (حساب داخلي مربوط بالرقم)
@@ -511,6 +542,17 @@
       if (!sb || !user || !customerId || (profile && profile.deleted)) {
         return Promise.reject(new Error('not-signed-in'));
       }
+      if (patch.name != null) patch.name = MazijSecurity.cap(patch.name, MazijSecurity.limits.name);
+      if (patch.phone != null) patch.phone = MazijSecurity.cap(patch.phone, MazijSecurity.limits.phone);
+      if (patch.email != null) patch.email = MazijSecurity.cap(patch.email, MazijSecurity.limits.email);
+      if (patch.addresses != null) {
+        patch.addresses = (patch.addresses || []).slice(0, 10).map(function (a) {
+          return Object.assign({}, a, {
+            governorate: MazijSecurity.cap(a.governorate, MazijSecurity.limits.governorate),
+            address: MazijSecurity.cap(a.address, MazijSecurity.limits.address)
+          });
+        });
+      }
       profile = Object.assign({}, profile, patch);
       var row = {};
       if (patch.name != null) row.name = patch.name;
@@ -558,10 +600,13 @@
     },
     trackOrder: function (orderId, phone) {
       if (!sb) return Promise.reject(new Error('not-configured'));
-      return sb.rpc('track_order', {
-        p_order_id: String(orderId || '').trim().toUpperCase(),
-        p_phone: String(phone || '')
-      }).then(function (res) {
+      var oid = MazijSecurity.cap(String(orderId || '').trim().toUpperCase(),
+        MazijSecurity.limits.orderId);
+      var ph = String(phone || '').replace(/[^0-9]/g, '').slice(0, 15);
+      if (!/^[A-Z0-9-]{3,32}$/.test(oid) || ph.length < 10) {
+        return Promise.reject(new Error('رقم الطلب مش موجود أو رقم الموبايل مش مطابق لرقم الطلب'));
+      }
+      return sb.rpc('track_order', { p_order_id: oid, p_phone: ph }).then(function (res) {
         throwIf(res.error);
         var d = res.data;
         if (!d) throw new Error('رقم الطلب مش موجود أو رقم الموبايل مش مطابق لرقم الطلب');
@@ -658,8 +703,11 @@
     },
     checkCoupon: function (code, subtotal) {
       if (!sb) return Promise.reject(new Error('not-configured'));
-      code = String(code || '').trim().toUpperCase();
-      if (!code) return Promise.reject(new Error('empty'));
+      code = MazijSecurity.cap(String(code || '').trim().toUpperCase(),
+        MazijSecurity.limits.coupon);
+      if (!code || !/^[A-Z0-9_-]+$/.test(code)) {
+        return Promise.reject(new Error('empty'));
+      }
       return sb.rpc('validate_coupon', { p_code: code, p_subtotal: num(subtotal) })
         .then(function (res) {
           throwIf(res.error);
@@ -683,14 +731,24 @@
         }
         // رفع إثبات الديبوزيت لbucket خاص؛ لو الرفع فشل الطلب نفسه ما يضيعش
         try {
+          // إثبات الديبوزيت: data URI لصورة راستر فقط وبحد حجم، واسم
+          // ملف عشوائي بالكامل (لا اسم العميل ولا امتداد من عنده)
+          if (order.proof.length > 4000000 ||
+              !/^data:image\/(jpeg|png);base64,/.test(order.proof)) {
+            return Promise.resolve(null);
+          }
           var parts = order.proof.split(',');
           var mime = (parts[0].match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
           var bin = atob(parts[1] || '');
           var bytes = new Uint8Array(bin.length);
           for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          // تأكيد magic bytes قبل الرفع
+          var magicOk = mime === 'image/png'
+            ? (bytes[0] === 0x89 && bytes[1] === 0x50)
+            : (bytes[0] === 0xFF && bytes[1] === 0xD8);
+          if (!magicOk) return Promise.resolve(null);
           var ext = mime.indexOf('png') !== -1 ? 'png' : 'jpg';
-          var path = 'proofs/' + Date.now().toString(36) + '-' +
-            Math.random().toString(36).slice(2, 10) + '.' + ext;
+          var path = 'proofs/' + MazijSecurity.randomId() + '.' + ext;
           return sb.storage.from('order-proofs')
             .upload(path, new Blob([bytes], { type: mime }), { contentType: mime })
             .then(function (res) { return res.error ? null : path; })
@@ -742,7 +800,11 @@
           payment_method: order.payMethod || '',
           proof_image_path: proofPath,
           stock_items: stockItems,
-          source: 'storefront'
+          source: 'storefront',
+          // منع تكرار الطلب عند إعادة المحاولة: القاعدة بتستقبل المفتاح
+          // داخل payload (jsonb) وترجع نفس الطلب بدل إنشاء واحد جديد.
+          idempotency_key: MazijSecurity.cap(
+            order.idempotency_key || MazijSecurity.randomId(), 64)
         };
         return sb.rpc('create_order', { payload: payload });
       }).then(function (res) {
@@ -905,7 +967,12 @@
           });
       },
       saveReview: function (r) {
-        var id = r.id || ('rev-' + Date.now().toString(36));
+        r = Object.assign({}, r, {
+          name: MazijSecurity.cap(r.name, MazijSecurity.limits.reviewName),
+          text: MazijSecurity.cap(r.text, MazijSecurity.limits.reviewText),
+          stars: Math.max(1, Math.min(5, num(r.stars) || 5))
+        });
+        var id = r.id || ('rev-' + MazijSecurity.randomId().slice(0, 18));
         function upsert(imagePath) {
           var row = {
             id: id, approved: r.approved !== false,
@@ -924,11 +991,19 @@
           });
         }
         if (r.image && /^data:/.test(r.image)) {
+          if (r.image.length > 4000000 ||
+              !/^data:image\/(jpeg|png);base64,/.test(r.image)) {
+            return Promise.reject(new Error('bad-review-image'));
+          }
           var parts = r.image.split(',');
           var bin = atob(parts[1] || '');
           var bytes = new Uint8Array(bin.length);
           for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          var path = id + '.jpg';
+          if (!(bytes[0] === 0xFF && bytes[1] === 0xD8) &&
+              !(bytes[0] === 0x89 && bytes[1] === 0x50)) {
+            return Promise.reject(new Error('bad-review-image'));
+          }
+          var path = 'rev-' + MazijSecurity.randomId() + '.jpg';
           return sb.storage.from('review-images')
             .upload(path, new Blob([bytes], { type: 'image/jpeg' }),
               { contentType: 'image/jpeg', upsert: true })
@@ -1003,7 +1078,7 @@
               .filter(function (o) { return o.proofPath && !/^(https?:|data:)/.test(o.proofPath); })
               .map(function (o) { return o.proofPath; });
             orders.forEach(function (o) {
-              if (/^(https?:|data:)/.test(o.proofPath)) o.proof = o.proofPath;
+              if (/^(https:|data:)/.test(o.proofPath)) o.proof = MazijSecurity.safeImageUrl(o.proofPath);
             });
             if (!proofPaths.length) return orders;
             // إثباتات الديبوزيت في bucket خاص: روابط موقعة مؤقتة للداشبورد
@@ -1072,9 +1147,17 @@
           });
       },
       saveCoupon: function (c) {
+        var code = MazijSecurity.cap(String(c.code || '').trim().toUpperCase(),
+          MazijSecurity.limits.coupon);
+        if (!/^[A-Z0-9_-]+$/.test(code)) {
+          return Promise.reject(new Error('bad-coupon-code'));
+        }
         var row = {
-          code: String(c.code || '').trim().toUpperCase(),
-          type: c.type, value: num(c.value), active: c.active !== false,
+          code: code,
+          type: c.type === 'fixed' ? 'fixed' : 'percent',
+          value: c.type === 'fixed' ? Math.max(0, num(c.value))
+            : Math.max(0, Math.min(100, num(c.value))),
+          active: c.active !== false,
           expires_at: c.expiresAt || null,
           min_order: c.minOrder ? num(c.minOrder) : null,
           usage_limit: c.usageLimit != null ? num(c.usageLimit) : null,
@@ -1107,9 +1190,9 @@
       },
       updateCustomer: function (uid, patch) {
         var row = {};
-        if (patch.name != null) row.name = patch.name;
-        if (patch.email != null) row.email = patch.email || null;
-        if (patch.phone != null) row.phone = patch.phone || null;
+        if (patch.name != null) row.name = MazijSecurity.cap(patch.name, MazijSecurity.limits.name);
+        if (patch.email != null) row.email = MazijSecurity.cap(patch.email, MazijSecurity.limits.email) || null;
+        if (patch.phone != null) row.phone = MazijSecurity.cap(patch.phone, MazijSecurity.limits.phone) || null;
         return sb.from('customers').update(row).eq('id', uid)
           .then(function (res) { throwIf(res.error); });
       },
@@ -1130,13 +1213,21 @@
       },
       setCustomerOffer: function (uid, discountPercent, offerNote) {
         return sb.from('customers').update({
-          discount_percent: discountPercent || 0, offer_note: offerNote || ''
+          discount_percent: Math.max(0, Math.min(90, num(discountPercent))),
+          offer_note: MazijSecurity.cap(offerNote, 300)
         }).eq('id', uid).then(function (res) { throwIf(res.error); });
       },
       saveSettings: function (s) {
-        var rows = Object.keys(s || {}).map(function (k) {
-          return { key: k, value: s[k] };
-        });
+        var rows = Object.keys(s || {})
+          .filter(function (k) { return /^[a-zA-Z][a-zA-Z0-9_]{0,40}$/.test(k); })
+          .map(function (k) {
+            var v = s[k];
+            if (typeof v === 'string') {
+              v = MazijSecurity.cap(v, 2000);
+              if (/Url$/.test(k) && v) v = MazijSecurity.safeHttpsUrl(v);
+            }
+            return { key: k, value: v };
+          });
         if (!rows.length) return Promise.resolve();
         return sb.from('store_settings').upsert(rows)
           .then(function (res) { throwIf(res.error); });

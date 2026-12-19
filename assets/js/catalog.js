@@ -7,7 +7,7 @@
     window.__mazijCatalogWaited = true;
     MazijCloud.productsReady.then(function () {
       var script = document.createElement('script');
-      script.src = window.MAZIJ_BASE + 'assets/js/catalog.js?v=20261219sql4';
+      script.src = window.MAZIJ_BASE + 'assets/js/catalog.js?v=20261219sec1';
       document.body.appendChild(script);
     });
     return;
@@ -67,7 +67,7 @@
   }
   function askBtn(p, original) {
     var a = el('a', 'btn small ghost ask-wa-card', 'اسأل واتساب');
-    a.target = '_blank'; a.rel = 'noopener';
+    a.target = '_blank'; a.rel = 'noopener noreferrer';
     a.setAttribute('aria-label', 'اسأل عن ' + p.name + ' واتساب');
     a.href = UI.whatsapp + '?text=' + encodeURIComponent('أهلًا مَزيج، عايز أسأل عن: ' + p.name +
       ' — سعره بعد الخصم ' + money(MazijSale(original)));
@@ -192,7 +192,7 @@
     var body = el('div', 'body');
     var ititle = el('h3', nameClass(p));
     var ilink = el('a', 'card-title-link', p.name);
-    ilink.href = window.MAZIJ_BASE + 'product/' + p.id + '.html';
+    ilink.href = window.MAZIJ_BASE + 'product/' + encodeURIComponent(p.id) + '.html';
     ititle.appendChild(ilink);
     body.appendChild(ititle);
     var badges = el('div', 'badges');
@@ -292,7 +292,9 @@
   // cfg: {list, groups:[{id,label}]|null, groupOf(p), chipsHost, chipDefs, match(p,state)}
   function initListing(cfg) {
     var state = { chip: 'all', gender: 'all', type: 'all', q: '', price: '' };
-    var initialQ = new URLSearchParams(window.location.search).get('q');
+    var initialQ = MazijSecurity.cap(
+      new URLSearchParams(window.location.search).get('q') || '',
+      MazijSecurity.limits.search);
     if (initialQ) state.q = UI.normalize(initialQ);
     var host = document.getElementById(cfg.hostId);
     var empty = document.getElementById('emptyState');
@@ -321,9 +323,10 @@
     if (cfg.typeChips) chipRow('typeChips', cfg.typeChips, 'type');
 
     var search = document.getElementById('searchInput');
+    if (search) search.maxLength = MazijSecurity.limits.search;
     if (search && initialQ) search.value = initialQ;
     if (search) search.addEventListener('input', function () {
-      state.q = UI.normalize(search.value); render();
+      state.q = UI.normalize(MazijSecurity.cap(search.value, MazijSecurity.limits.search)); render();
     });
     var priceSel = document.getElementById('priceFilter');
     if (priceSel) priceSel.addEventListener('change', function () {
@@ -416,7 +419,7 @@
       reviews.forEach(function (r) {
         var card = el('article', 'review-card');
         card.appendChild(el('div', 'review-stars', '★★★★★'.slice(0, Math.max(1, Math.min(5, r.stars || 5)))));
-        if (r.image) { var rim = el('img'); rim.src = r.image; rim.alt = 'رأي عميل حقيقي في مَزيج'; rim.loading = 'lazy'; card.appendChild(rim); }
+        if (r.image && MazijSecurity.safeImageUrl(r.image)) { var rim = el('img'); rim.src = MazijSecurity.safeImageUrl(r.image); rim.alt = 'رأي عميل حقيقي في مَزيج'; rim.loading = 'lazy'; card.appendChild(rim); }
         if (r.text) card.appendChild(el('p', null, r.text));
         card.appendChild(el('strong', null, r.name || 'عميل مَزيج'));
         host.insertBefore(card, host.firstChild);
@@ -568,8 +571,9 @@
     document.getElementById('pkg10').addEventListener('click', function () { setSize(10); });
     document.getElementById('pkg5').addEventListener('click', function () { setSize(5); });
     var pkgSearch = document.getElementById('pkgSearch');
+    if (pkgSearch) pkgSearch.maxLength = MazijSecurity.limits.search;
     function applyPkgFilter() {
-      var q = pkgSearch ? UI.normalize(pkgSearch.value) : '';
+      var q = pkgSearch ? UI.normalize(MazijSecurity.cap(pkgSearch.value, MazijSecurity.limits.search)) : '';
       names.forEach(function (name) {
         labels[name].label.hidden =
           (q && UI.normalize(name).indexOf(q) === -1) ||
@@ -607,17 +611,25 @@
       e.preventDefault();
       var fd = new FormData(form);
       var phone = String(fd.get('phone')).replace(/[\s-]/g, '');
-      if (!/^01[0-9]{9}$/.test(phone)) {
-        UI.toast('اكتب رقم تلفون مصري صحيح من 11 رقم يبدأ بـ01');
+      if (!MazijRisk.validEgyptianMobile(phone)) {
+        UI.toast('اكتب رقم موبايل مصري صحيح من 11 رقم يبدأ 010 أو 011 أو 012 أو 015');
         return;
       }
+      if (!MazijStore.validFullName(fd.get('name'))) {
+        UI.toast('اكتب اسمك'); return;
+      }
+      var productReq = MazijSecurity.cap(String(fd.get('product') || '').trim(), 200);
+      var notesReq = MazijSecurity.cap(String(fd.get('notes') || '').trim(),
+        MazijSecurity.limits.notes);
+      if (productReq.length < 2) { UI.toast('اكتب بيانات المنتج المطلوب'); return; }
       var kind = form.dataset.kind || 'منتج';
       var lines = ['طلب خاص من متجر مَزيج',
-        'بدوّر على ' + kind + ': ' + fd.get('product'),
-        'الاسم: ' + fd.get('name'),
+        'بدوّر على ' + kind + ': ' + productReq,
+        'الاسم: ' + MazijSecurity.cap(String(fd.get('name')).trim(), MazijSecurity.limits.name),
         'التلفون: ' + phone];
-      if (fd.get('notes')) lines.push('تفاصيل إضافية: ' + fd.get('notes'));
-      window.open(UI.whatsapp + '?text=' + encodeURIComponent(lines.join('\n')), '_blank');
+      if (notesReq) lines.push('تفاصيل إضافية: ' + notesReq);
+      window.open(UI.whatsapp + '?text=' + encodeURIComponent(lines.join('\n')),
+        '_blank', 'noopener,noreferrer');
       UI.toast('تم تجهيز طلبك، أكمل الإرسال على واتساب');
       form.reset();
     });

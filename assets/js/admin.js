@@ -136,9 +136,14 @@
   document.getElementById('adminLoginForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var fd = new FormData(e.target);
-    var id = String(fd.get('identifier') || '').trim();
+    var id = MazijSecurity.cap(String(fd.get('identifier') || '').trim(),
+      MazijSecurity.limits.email);
     var password = String(fd.get('password') || '');
-    var name = String(fd.get('name') || '').trim();
+    var name = MazijSecurity.cap(String(fd.get('name') || '').trim(),
+      MazijSecurity.limits.name);
+    if (password.length > MazijSecurity.limits.password) {
+      toast('كلمة السر طويلة أوي'); return;
+    }
     var isEmail = id.indexOf('@') !== -1;
     var phone = cloud.normPhone(id);
     if (!isEmail && !/^01[0-9]{9}$/.test(phone)) {
@@ -243,6 +248,10 @@
     });
     document.getElementById('productsEmpty').hidden = shown > 0;
   }
+  ['adminSearch', 'stockSearch', 'customerSearch', 'activitySearch'].forEach(function (id) {
+    var n = document.getElementById(id);
+    if (n) n.maxLength = MazijSecurity.limits.search;
+  });
   document.getElementById('adminSearch').addEventListener('input', renderProducts);
 
   // ---------- تعديل منتج ----------
@@ -305,31 +314,47 @@
   document.getElementById('addProductBtn').addEventListener('click', function () { openEdit(-1); });
   document.getElementById('editImage').addEventListener('change', function (e) {
     var file = e.target.files[0]; if (!file) return;
-    var reader = new FileReader();
-    reader.onload = function () {
-      var img = new Image();
-      img.onload = function () {
-        var scale = Math.min(1, 720 / img.width);
-        var canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        editImageData = canvas.toDataURL('image/jpeg', 0.75);
-        var prev = document.getElementById('editPreview');
-        prev.src = editImageData; prev.hidden = false;
+    MazijSecurity.validateImageFile(file).then(function (check) {
+      if (!check.ok) {
+        e.target.value = '';
+        toast(MazijSecurity.imageErrorAr(check.error));
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          if (img.width * img.height > 40000000) {
+            e.target.value = '';
+            toast('الصورة أبعادها كبيرة أوي، اختار صورة أصغر');
+            return;
+          }
+          var scale = Math.min(1, 720 / img.width);
+          var canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          editImageData = canvas.toDataURL('image/jpeg', 0.75);
+          var prev = document.getElementById('editPreview');
+          prev.src = editImageData; prev.hidden = false;
+        };
+        img.onerror = function () { e.target.value = ''; toast('الصورة مكملتش'); };
+        img.src = reader.result;
       };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
+      reader.readAsDataURL(file);
+    });
   });
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     var p = editIdx >= 0 ? products[editIdx] : { id: 'custom-' + Date.now(), images: [] };
-    p.name = form.elements.name.value.trim();
+    p.name = MazijSecurity.cap(form.elements.name.value.trim(),
+      MazijSecurity.limits.productName);
+    if (!p.name) { toast('اكتب اسم المنتج'); return; }
     p.type = form.elements.type.value;
     p.section = form.elements.section.value;
     p.sub = form.elements.sub.value || null;
-    p.details = form.elements.details.value.trim();
+    p.details = MazijSecurity.cap(form.elements.details.value.trim(),
+      MazijSecurity.limits.details);
     p.stock = form.elements.stock.value === '' ? null : Math.max(0, +form.elements.stock.value);
     p.available = form.elements.available.checked && (p.stock == null || p.stock > 0);
     if (p.type === 'perfume') {
@@ -497,8 +522,11 @@
             o.status = next; renderStats(); renderOrders();
             try {
               var custEmail = o.customerEmail || '';
-              if (custEmail && !/@customers\.mazij-store\.app$/.test(custEmail)) {
-                fetch('https://formsubmit.co/ajax/mohamed31pkpp@gmail.com', {
+              if (custEmail && custEmail.length <= MazijSecurity.limits.email &&
+                  /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(custEmail) &&
+                  !/@customers\.mazij-store\.app$/.test(custEmail)) {
+                fetch('https://formsubmit.co/ajax/' +
+                    encodeURIComponent(window.MAZIJ_CONFIG.adminEmail || ''), {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
                   body: JSON.stringify({
@@ -523,14 +551,16 @@
       var actions = el('div', 'admin-order-actions');
       actions.appendChild(lbl);
       var wa = el('a', 'btn small ghost', 'واتساب العميل');
-      wa.href = 'https://wa.me/20' + String(o.customer.phone).replace(/^0/, '');
-      wa.target = '_blank'; wa.rel = 'noopener';
+      wa.href = 'https://wa.me/20' +
+        String(o.customer.phone || '').replace(/[^0-9]/g, '').replace(/^20/, '').replace(/^0/, '');
+      wa.target = '_blank'; wa.rel = 'noopener noreferrer';
       actions.appendChild(wa);
       details.appendChild(actions);
-      if (o.proof) {
+      if (o.proof && MazijSecurity.safeImageUrl(o.proof)) {
         details.appendChild(el('p', null, 'إثبات تحويل الديبوزيت:'));
         var img = el('img', 'proof');
-        img.src = o.proof; img.alt = 'إثبات ديبوزيت طلب ' + o.id;
+        img.src = MazijSecurity.safeImageUrl(o.proof);
+        img.alt = 'إثبات ديبوزيت طلب ' + o.id;
         details.appendChild(img);
       } else {
         details.appendChild(el('p', null, 'إثبات الديبوزيت: لم يُرفع.'));
@@ -548,8 +578,9 @@
       var row = el('div', 'section-row');
       var input = el('input'); input.type = 'text'; input.value = s.title;
       input.setAttribute('aria-label', 'اسم السكشن ' + s.title);
+      input.maxLength = 80;
       input.addEventListener('change', function () {
-        s.title = input.value.trim() || s.title;
+        s.title = MazijSecurity.cap(input.value.trim(), 80) || s.title;
         MazijStore.saveSections(sections); if (isCloudAdmin()) cloud.admin.saveSettings({ sections: sections }).catch(function () {});
         toast('تم حفظ اسم السكشن');
       });
@@ -601,7 +632,24 @@
   sForm.addEventListener('submit', function (e) {
     e.preventDefault();
     var next = Object.assign({}, settings);
-    SETTING_TEXT.forEach(function (k) { next[k] = sForm.elements[k].value.trim(); });
+    SETTING_TEXT.forEach(function (k) {
+      next[k] = MazijSecurity.cap(sForm.elements[k].value.trim(), 2000);
+    });
+    var badUrl = ['facebookUrl', 'instagramUrl', 'tiktokUrl'].some(function (k) {
+      return next[k] && !MazijSecurity.safeHttpsUrl(next[k]);
+    });
+    if (badUrl) {
+      toast('روابط السوشيال لازم تكون روابط https صحيحة أو فاضية');
+      return;
+    }
+    ['facebookUrl', 'instagramUrl', 'tiktokUrl'].forEach(function (k) {
+      if (next[k]) next[k] = MazijSecurity.safeHttpsUrl(next[k]);
+    });
+    var badPhone = ['shopPhone', 'whatsappNumber', 'depositWalletNumber',
+      'depositInstapayNumber'].some(function (k) {
+      return next[k] && !/^[+0-9\s-]{7,20}$/.test(next[k]);
+    });
+    if (badPhone) { toast('راجع أرقام التلفونات والمحافظ في الإعدادات'); return; }
     var bad = null;
     SETTING_NUM.forEach(function (k) {
       var v = Number(sForm.elements[k].value);
@@ -730,9 +778,20 @@
     e.preventDefault();
     if (!isCloudAdmin()) { toast('الكوبونات محتاجة ربط الداتا بيز ودخول الإدارة'); return; }
     var fd = new FormData(e.target);
+    var couponCode = MazijSecurity.cap(String(fd.get('code')).trim().toUpperCase(),
+      MazijSecurity.limits.coupon);
+    if (!/^[A-Z0-9_-]+$/.test(couponCode)) {
+      toast('كود الكوبون حروف وأرقام إنجليزية وشرطة بس'); return;
+    }
+    var couponValue = +fd.get('value');
+    if (!(couponValue > 0) ||
+        (fd.get('type') === 'percent' && couponValue > 100)) {
+      toast('قيمة الخصم لازم تكون أكبر من صفر، والنسبة أقصاها 100%'); return;
+    }
     var coupon = {
-      code: String(fd.get('code')).trim().toUpperCase(),
-      type: fd.get('type'), value: +fd.get('value'),
+      code: couponCode,
+      type: fd.get('type') === 'fixed' ? 'fixed' : 'percent',
+      value: couponValue,
       minOrder: +fd.get('minOrder') || 0,
       expiresAt: fd.get('expiresAt') || null,
       usageLimit: fd.get('usageLimit') ? +fd.get('usageLimit') : null,
@@ -818,17 +877,28 @@
           lines.push('آخر منتجات شافها: ' + (viewedNames.length ? viewedNames.join('، ') : 'مفيش'));
           lines.forEach(function (t) { detailHost.appendChild(el('p', null, t)); });
           var editRow = el('div', 'customer-offer-row');
-          var nameIn = document.createElement('input'); nameIn.value = c.name || '';
+          var nameIn = document.createElement('input');
+          nameIn.maxLength = MazijSecurity.limits.name; nameIn.value = c.name || '';
           nameIn.setAttribute('aria-label', 'اسم العميل');
-          var emailIn = document.createElement('input'); emailIn.value = c.email || '';
+          var emailIn = document.createElement('input'); emailIn.type = 'email';
+          emailIn.maxLength = MazijSecurity.limits.email; emailIn.value = c.email || '';
           emailIn.setAttribute('aria-label', 'إيميل العميل');
-          var phoneIn = document.createElement('input'); phoneIn.value = c.phone || '';
+          var phoneIn = document.createElement('input'); phoneIn.type = 'tel';
+          phoneIn.maxLength = MazijSecurity.limits.phone; phoneIn.value = c.phone || '';
           phoneIn.setAttribute('aria-label', 'موبايل العميل');
           [['الاسم', nameIn], ['الإيميل', emailIn], ['الموبايل', phoneIn]].forEach(function (f) {
             var lab = el('label', 'field', f[0]); lab.appendChild(f[1]); editRow.appendChild(lab);
           });
           var saveInfo = el('button', 'btn small', 'حفظ بيانات العميل'); saveInfo.type = 'button';
           saveInfo.addEventListener('click', function () {
+            if (emailIn.value.trim() &&
+                !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailIn.value.trim())) {
+              toast('اكتب إيميل صحيح أو سيبه فاضي'); return;
+            }
+            if (phoneIn.value.trim() &&
+                !MazijRisk.validEgyptianMobile(phoneIn.value.replace(/[\s-]/g, ''))) {
+              toast('اكتب رقم موبايل مصري صحيح أو سيبه فاضي'); return;
+            }
             saveInfo.disabled = true;
             cloud.admin.updateCustomer(c.uid, { name: nameIn.value.trim(),
               email: emailIn.value.trim(), phone: phoneIn.value.trim() })
@@ -868,7 +938,7 @@
       pctLabel.appendChild(pct);
       var noteLabel = el('label', 'field', 'عرض خاص (يظهر للعميل في حسابه)');
       var note = document.createElement('input');
-      note.type = 'text'; note.value = c.offerNote || '';
+      note.type = 'text'; note.maxLength = 300; note.value = c.offerNote || '';
       note.placeholder = 'مثال: توصيل مجاني لطلبك الجاي';
       note.setAttribute('aria-label', 'نص العرض الخاص');
       noteLabel.appendChild(note);
@@ -1093,7 +1163,7 @@
         var row = el('div', 'activity-row');
         row.appendChild(el('strong', null, (r.name || '') + ' — ' + (r.stars || 5) + ' نجوم'));
         row.appendChild(el('span', null, r.text || ''));
-        if (r.image) { var th = el('img'); th.src = r.image; th.alt = 'صورة رأي عميل'; th.style.cssText = 'width:90px;border-radius:10px'; row.appendChild(th); }
+        if (r.image && MazijSecurity.safeImageUrl(r.image)) { var th = el('img'); th.src = MazijSecurity.safeImageUrl(r.image); th.alt = 'صورة رأي عميل'; th.style.cssText = 'width:90px;border-radius:10px'; row.appendChild(th); }
         var del = el('button', 'btn ghost small danger', 'حذف الرأي'); del.type = 'button';
         del.addEventListener('click', function () {
           cloud.admin.deleteReview(r.id).then(loadReviewsAdmin).catch(function () { toast('الحذف مكملش'); });
@@ -1142,24 +1212,40 @@
     if (!isCloudAdmin()) return;
     var fd = new FormData(reviewForm);
     var file = fd.get('image');
+    var reviewName = MazijSecurity.cap(String(fd.get('name') || '').trim(),
+      MazijSecurity.limits.reviewName);
+    var reviewText = MazijSecurity.cap(String(fd.get('text') || '').trim(),
+      MazijSecurity.limits.reviewText);
+    if (!reviewName) { toast('اكتب اسم العميل'); return; }
     var save = function (image) {
-      if (!image && !(fd.get('text') || '').trim()) { toast('اكتب نص الرأي أو ارفع صورة'); return; }
-      cloud.admin.saveReview({ name: fd.get('name'), stars: +fd.get('stars') || 5,
-        text: fd.get('text'), image: image || '', approved: true, createdAt: new Date().toISOString() })
+      if (!image && !reviewText) { toast('اكتب نص الرأي أو ارفع صورة'); return; }
+      cloud.admin.saveReview({ name: reviewName,
+        stars: Math.max(1, Math.min(5, +fd.get('stars') || 5)),
+        text: reviewText, image: image || '', approved: true, createdAt: new Date().toISOString() })
         .then(function () { reviewForm.reset(); var pv=document.getElementById('reviewPreview'); if(pv)pv.hidden=true; loadReviewsAdmin(); toast('اتنشر رأي العميل'); })
         .catch(function () { toast('نشر الرأي مكملش'); });
     };
     if (file && file.size) {
-      var img = new Image();
-      img.onload = function () {
-        var scale = Math.min(1, 800 / Math.max(img.width, img.height));
-        var cv = document.createElement('canvas');
-        cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
-        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-        save(cv.toDataURL('image/jpeg', 0.72));
-      };
-      img.onerror = function () { toast('الصورة مكملتش'); };
-      img.src = URL.createObjectURL(file);
+      MazijSecurity.validateImageFile(file).then(function (check) {
+        if (!check.ok) { toast(MazijSecurity.imageErrorAr(check.error)); return; }
+        var img = new Image();
+        var objUrl = URL.createObjectURL(file);
+        img.onload = function () {
+          URL.revokeObjectURL(objUrl);
+          if (img.width * img.height > 40000000) {
+            toast('الصورة أبعادها كبيرة أوي، اختار صورة أصغر'); return;
+          }
+          var scale = Math.min(1, 800 / Math.max(img.width, img.height));
+          var cv = document.createElement('canvas');
+          cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          save(cv.toDataURL('image/jpeg', 0.72));
+        };
+        img.onerror = function () {
+          URL.revokeObjectURL(objUrl); toast('الصورة مكملتش');
+        };
+        img.src = objUrl;
+      });
     } else save('');
   });
 
@@ -1266,7 +1352,9 @@
   document.getElementById('addAdminForm').addEventListener('submit', function (e) {
     e.preventDefault();
     if (!cloud.isMainAdmin()) { toast('إضافة الأدمنز للأدمن الرئيسي بس'); return; }
-    var id = String(new FormData(e.target).get('identifier') || '').trim();
+    var id = MazijSecurity.cap(
+      String(new FormData(e.target).get('identifier') || '').trim(),
+      MazijSecurity.limits.email);
     var list = cloud.admins();
     var phone = cloud.normPhone(id);
     if (id.indexOf('@') !== -1) {

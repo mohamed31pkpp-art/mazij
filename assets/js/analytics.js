@@ -57,7 +57,7 @@
     sessionStorage.setItem('mazij_pages_viewed', String(pagesViewed));
   } catch (e) {}
   var params = new URLSearchParams(location.search);
-  var source = params.get('utm_source') || '';
+  var source = String(params.get('utm_source') || '').slice(0, 100);
   if (!source && document.referrer) { try { source = new URL(document.referrer).hostname; } catch (e) {} }
   if (!source) source = 'direct';
   var sourceLabel = {'direct':'دخول مباشر','facebook.com':'فيسبوك','www.facebook.com':'فيسبوك',
@@ -77,7 +77,8 @@
       sessionStart: new Date(sessionStart).toISOString(), pagesViewed: pagesViewed,
       referrer: document.referrer || '',
       source: source, sourceLabel: sourceLabel,
-      utmMedium: params.get('utm_medium') || '', utmCampaign: params.get('utm_campaign') || '' };
+      utmMedium: String(params.get('utm_medium') || '').slice(0, 100),
+      utmCampaign: String(params.get('utm_campaign') || '').slice(0, 100) };
   }
   var base = baseNow();
   var sentKeys = {}, lastCartAt = {};

@@ -33,9 +33,78 @@
   }
   // حلّ مسار الصورة: في النسخة المنشورة تُضمّن الصور كـdata URI في MAZIJ_IMAGES
   window.MAZIJ_BASE = /\/product\//.test(location.pathname) ? '../' : '';
+
+  // ---------- أمان الواجهة: تحقق مشترك من الروابط والصور والمدخلات ----------
+  // كل بيانات قاعدة البيانات/الإعدادات/العملاء تُعامل كغير موثوقة عند العرض:
+  // النصوص تروح textContent، والروابط والصور تعدي من هنا قبل ما تبقى href/src.
+  var SEC_LIMITS = { name: 80, phone: 20, email: 254, password: 128,
+    address: 300, governorate: 60, notes: 500, search: 80, coupon: 32,
+    orderId: 32, reviewName: 80, reviewText: 1000, productName: 160,
+    details: 2000, url: 500, imageBytes: 10 * 1024 * 1024 };
+  function secCap(v, max) { return String(v == null ? '' : v).slice(0, max); }
+  function safeHttpsUrl(v) {
+    var raw = secCap(v, SEC_LIMITS.url).trim();
+    if (!raw) return '';
+    try {
+      var u = new URL(raw);
+      return u.protocol === 'https:' ? u.href : '';
+    } catch (e) { return ''; }
+  }
+  // صورة آمنة للعرض في <img>: https أو data راستر فقط (لا SVG ولا سكربتات)
+  // أو blob محلي أو مسار نسبي داخل الموقع. غير كده ترجع ''.
+  function safeImageUrl(v) {
+    var raw = String(v == null ? '' : v).trim();
+    if (!raw || /[\u0000-\u0020\\]/.test(raw)) return '';
+    if (/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(raw)) return raw;
+    if (/^blob:/.test(raw)) return raw;
+    if (/^https:/i.test(raw)) return safeHttpsUrl(raw);
+    if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.indexOf('//') === 0) return '';
+    return raw;
+  }
+  function randomId() {
+    try {
+      if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+      var b = new Uint8Array(16);
+      crypto.getRandomValues(b);
+      return Array.prototype.map.call(b, function (x) {
+        return ('0' + x.toString(16)).slice(-2);
+      }).join('');
+    } catch (e) {
+      return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14);
+    }
+  }
+  // فحص ملف صورة بالمحتوى الفعلي (magic bytes) مش بالامتداد ولا نوع المتصفح:
+  // JPEG/PNG/WebP/GIF فقط؛ SVG وأي ملف تنفيذي/سكربت مرفوض مهما كان اسمه.
+  function validateImageFile(file, maxBytes) {
+    maxBytes = maxBytes || SEC_LIMITS.imageBytes;
+    if (!file || !file.size) return Promise.resolve({ ok: false, error: 'empty' });
+    if (file.size > maxBytes) return Promise.resolve({ ok: false, error: 'too-large' });
+    return file.slice(0, 16).arrayBuffer().then(function (buf) {
+      var b = new Uint8Array(buf);
+      var mime = '';
+      if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) mime = 'image/jpeg';
+      else if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) mime = 'image/png';
+      else if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) mime = 'image/gif';
+      else if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+               b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) mime = 'image/webp';
+      return mime ? { ok: true, mime: mime } : { ok: false, error: 'bad-type' };
+    }).catch(function () { return { ok: false, error: 'unreadable' }; });
+  }
+  window.MazijSecurity = {
+    limits: SEC_LIMITS, cap: secCap, safeHttpsUrl: safeHttpsUrl,
+    safeImageUrl: safeImageUrl, randomId: randomId,
+    validateImageFile: validateImageFile,
+    imageErrorAr: function (err) {
+      return err === 'too-large'
+        ? 'الصورة كبيرة أوي، اختار صورة أصغر من 10 ميجا'
+        : 'الصورة دي مش صورة صالحة — اختار صورة JPG أو PNG أو WebP';
+    }
+  };
   window.MazijImg = function (path) {
-    if (!path || /^(https?:|data:|\/)/.test(path)) return path;
-    return window.MAZIJ_BASE + path.replace(/\.webp$/, '.svg');
+    var safe = safeImageUrl(path);
+    if (!safe) return window.MAZIJ_BASE + 'assets/img/mazij-logo.svg';
+    if (/^(https:|data:|blob:|\/)/.test(safe)) return safe;
+    return window.MAZIJ_BASE + safe.replace(/\.webp$/, '.svg');
   };
   window.MazijOffer = function () {
     var st = {};
@@ -56,7 +125,8 @@
     keys: K,
     validFullName: function (name) {
       var v = String(name || '').trim();
-      return v.length >= 2 && /[\u0621-\u064A-Za-z]/.test(v);
+      return v.length >= 2 && v.length <= SEC_LIMITS.name &&
+        /[\u0621-\u064A-Za-z]/.test(v) && !/[<>{}\u0000-\u001F]/.test(v);
     },
     supabaseConfigured: function () {
       var f = (window.MAZIJ_CONFIG || {}).supabase || {};

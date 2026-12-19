@@ -2,6 +2,9 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://www.googletagmanager.com 'sha256-odjGbVLJRQ+wfmycaPV9MsKvuP5I1dzGiFk80/8JDo4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://vbdbtoibzbmvjdtjknqn.supabase.co wss://vbdbtoibzbmvjdtjknqn.supabase.co https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://ipapi.co https://formsubmit.co; media-src 'self' data: blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<script>if(window.top!==window.self){try{window.top.location.replace(window.self.location.href)}catch(e){document.documentElement.style.display='none'}}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>نظارات مَزيج | نظارات شمسية وطبية رجالي وحريمي</title>
 <meta name="description" content="نظارات مَزيج الشمسية والطبية للرجالي والحريمي بتصميمات عصرية، مع إمكانية إضافة علبة ومنديل، وتوصيل لكل محافظات مصر.">
@@ -23,9 +26,9 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Store", "name": "مَزيج", "alternateName": "Mazij", "slogan": "اختياراتك في مكان واحد", "url": "https://mohamed31pkpp-art.github.io/mazij/", "logo": "https://mohamed31pkpp-art.github.io/mazij/assets/img/mazij-logo.svg", "telephone": "+201093159368", "address": {"@type": "PostalAddress", "streetAddress": "ميدان المحطة، خلف قهوة السعيد حمزة", "addressLocality": "ميت سلسيل", "addressRegion": "الدقهلية", "addressCountry": "EG"}, "openingHours": "Mo-Su 15:00-24:00", "makesOffer": [{"@type": "Offer", "itemOffered": {"@type": "Product", "name": "عطور"}}, {"@type": "Offer", "itemOffered": {"@type": "Product", "name": "مسكات بليه"}}, {"@type": "Offer", "itemOffered": {"@type": "Product", "name": "ساعات"}}, {"@type": "Offer", "itemOffered": {"@type": "Product", "name": "نظارات"}}, {"@type": "Offer", "itemOffered": {"@type": "Product", "name": "محافظ"}}]}</script>
 <!-- /seo -->
 <link rel="icon" href="assets/img/mazij-logo.svg">
-<link rel="stylesheet" href="assets/css/fonts.css?v=20261219sql4">
-<link rel="stylesheet" href="assets/css/icons.css?v=20261219sql4">
-<link rel="stylesheet" href="assets/css/main.css?v=20261219sql4">
+<link rel="stylesheet" href="assets/css/fonts.css?v=20261219sec1">
+<link rel="stylesheet" href="assets/css/icons.css?v=20261219sec1">
+<link rel="stylesheet" href="assets/css/main.css?v=20261219sec1">
 </head>
 <body data-page="glasses">
 <main>
@@ -37,7 +40,7 @@
 <div class="toolbar"><div class="wrap">
 <div class="row">
 <div class="search-field"><i class="ri-search-line" aria-hidden="true"></i>
-<input type="search" id="searchInput" name="mazij-search" autocomplete="off" placeholder="ابحث بالاسم…" aria-label="بحث بالاسم"></div>
+<input type="search" id="searchInput" name="mazij-search" autocomplete="off" placeholder="ابحث بالاسم…" aria-label="بحث بالاسم" maxlength="80"></div>
 <select class="price-select" id="priceFilter" aria-label="فلترة بالسعر">
 <option value="">كل الأسعار</option>
 <option value="0-150">حتى 150 جنيه</option>
@@ -65,10 +68,10 @@
 <p>سيب اسمك ورقمك وبيانات النظارة اللي بتدوّر عليها، وهنرد عليك على واتساب أول ما نوفرها.</p>
 <form class="request-form" data-kind="نظارة">
 <div class="form-grid">
-<label class="field">اسمك<input type="text" name="name" autocomplete="name" required></label>
-<label class="field">رقم التلفون<input type="tel" name="phone" autocomplete="tel" inputmode="tel" required placeholder="01xxxxxxxxx"></label>
-<label class="field full">بيانات النظارة المطلوبة<input type="text" name="product" required placeholder="اسم النظارة أو وصفها"></label>
-<label class="field full">تفاصيل إضافية (اختياري)<textarea name="notes" rows="2" placeholder="الحجم أو اللون أو أي تفاصيل تانية"></textarea></label>
+<label class="field">اسمك<input type="text" name="name" autocomplete="name" required maxlength="80"></label>
+<label class="field">رقم التلفون<input type="tel" name="phone" autocomplete="tel" inputmode="tel" required placeholder="01xxxxxxxxx" maxlength="20"></label>
+<label class="field full">بيانات النظارة المطلوبة<input type="text" name="product" required placeholder="اسم النظارة أو وصفها" maxlength="200"></label>
+<label class="field full">تفاصيل إضافية (اختياري)<textarea name="notes" rows="2" placeholder="الحجم أو اللون أو أي تفاصيل تانية" maxlength="500"></textarea></label>
 </div>
 <p style="margin-top:22px"><button class="btn" type="submit"><i class="ri-whatsapp-line" aria-hidden="true"></i>إرسال الطلب واتساب</button></p>
 <p class="form-note">الطلب بيتبعت واتساب على 01093159368 مباشرة.</p>
@@ -76,12 +79,12 @@
 </div>
 </div></section>
 </main>
-<script defer src="assets/js/config.js?v=20261219sql4"></script>
-<script defer src="assets/js/data.js?v=20261219sql4"></script>
-<script defer src="assets/js/store.js?v=20261219sql4"></script>
-<script defer src="assets/js/cloud.js?v=20261219sql4"></script>
-<script defer src="assets/js/layout.js?v=20261219sql4"></script>
-<script defer src="assets/js/catalog.js?v=20261219sql4"></script>
-<script defer src="assets/js/analytics.js?v=20261219sql4"></script>
+<script defer src="assets/js/config.js?v=20261219sec1"></script>
+<script defer src="assets/js/data.js?v=20261219sec1"></script>
+<script defer src="assets/js/store.js?v=20261219sec1"></script>
+<script defer src="assets/js/cloud.js?v=20261219sec1"></script>
+<script defer src="assets/js/layout.js?v=20261219sec1"></script>
+<script defer src="assets/js/catalog.js?v=20261219sec1"></script>
+<script defer src="assets/js/analytics.js?v=20261219sec1"></script>
 </body>
 </html>

@@ -136,7 +136,7 @@
             '<i class="ri-close-line" aria-hidden="true"></i></button></div>' +
         '<form class="menu-search" id="menuSearchForm" role="search">' +
           '<i class="ri-search-line" aria-hidden="true"></i>' +
-          '<input type="search" id="menuSearchInput" name="mazij-search" autocomplete="off" ' +
+          '<input type="search" id="menuSearchInput" name="mazij-search" autocomplete="off" maxlength="80" ' +
             'placeholder="ابحث عن عطر أو ساعة أو نظارة…" aria-label="البحث في المتجر">' +
         '</form>' +
         '<nav class="menu-cards" id="menuCards" aria-label="أقسام المتجر"></nav>' +
@@ -175,7 +175,7 @@
   });
   menuHost.querySelector('#menuSearchForm').addEventListener('submit', function (e) {
     e.preventDefault();
-    var q = menuHost.querySelector('#menuSearchInput').value.trim();
+    var q = MazijSecurity.cap(menuHost.querySelector('#menuSearchInput').value.trim(), MazijSecurity.limits.search);
     var target = { perfumes: 'perfumes.html', watches: 'watches.html',
       glasses: 'glasses.html', wallets: 'wallets.html' }[page] || 'perfumes.html';
     window.location.href = window.MAZIJ_BASE + target + (q ? '?q=' + encodeURIComponent(q) : '');
@@ -202,7 +202,7 @@
     var waNum = String(settings.whatsappNumber || '201093159368').replace(/[^0-9]/g, '');
     WA = 'https://wa.me/' + waNum;
     var setText = function (id, v) { var n = document.getElementById(id); if (n) n.textContent = v; };
-    var setHref = function (id, v) { var n = document.getElementById(id); if (n && v) n.href = v; };
+    var setHref = function (id, v) { var n = document.getElementById(id); var safe = MazijSecurity.safeHttpsUrl(v); if (n && safe) n.href = safe; };
     var menuFoot = document.getElementById('menuFoot');
     if (menuFoot) menuFoot.textContent = settings.shopAddress + ' — ' + settings.shopHours;
     setText('footerAbout', settings.shopName + ' — ' + settings.slogan +
@@ -261,10 +261,10 @@
         '<div><img class="logo" src="' + MazijImg('assets/img/mazij-logo.webp') + '" alt="لوجو مَزيج">' +
           '<p id="footerAbout"></p>' +
           '<div class="footer-social">' +
-            '<a id="socialFb" href="https://www.facebook.com/share/1br5ugRSxT/" target="_blank" rel="noopener" aria-label="فيسبوك مَزيج"><i class="ri-facebook-fill" aria-hidden="true"></i></a>' +
-            '<a id="socialIg" href="https://www.instagram.com/mazeej56" target="_blank" rel="noopener" aria-label="إنستجرام مَزيج"><i class="ri-instagram-line" aria-hidden="true"></i></a>' +
-            '<a id="socialTt" href="https://www.tiktok.com/@mazzeg6" target="_blank" rel="noopener" aria-label="تيك توك مَزيج"><i class="ri-tiktok-fill" aria-hidden="true"></i></a>' +
-            '<a id="socialWa" href="' + WA + '" target="_blank" rel="noopener" aria-label="واتساب مَزيج"><i class="ri-whatsapp-line" aria-hidden="true"></i></a>' +
+            '<a id="socialFb" href="https://www.facebook.com/share/1br5ugRSxT/" target="_blank" rel="noopener noreferrer" aria-label="فيسبوك مَزيج"><i class="ri-facebook-fill" aria-hidden="true"></i></a>' +
+            '<a id="socialIg" href="https://www.instagram.com/mazeej56" target="_blank" rel="noopener noreferrer" aria-label="إنستجرام مَزيج"><i class="ri-instagram-line" aria-hidden="true"></i></a>' +
+            '<a id="socialTt" href="https://www.tiktok.com/@mazzeg6" target="_blank" rel="noopener noreferrer" aria-label="تيك توك مَزيج"><i class="ri-tiktok-fill" aria-hidden="true"></i></a>' +
+            '<a id="socialWa" href="' + WA + '" target="_blank" rel="noopener noreferrer" aria-label="واتساب مَزيج"><i class="ri-whatsapp-line" aria-hidden="true"></i></a>' +
           '</div></div>' +
         '<div><h4>أقسام المتجر</h4><ul>' +
           '<li><a href="' + window.MAZIJ_BASE + 'perfumes.html">العطور</a></li>' +
@@ -280,7 +280,7 @@
         '</ul></div>' +
         '<div><h4>تواصل معنا</h4><ul>' +
           '<li><a id="footerPhone" href="tel:+201093159368">01093159368</a></li>' +
-          '<li><a id="footerAddress" href="#" target="_blank" rel="noopener"></a></li>' +
+          '<li><a id="footerAddress" href="#" target="_blank" rel="noopener noreferrer"></a></li>' +
           '<li id="footerHours"></li>' +
           '<li><button class="footer-link-btn" id="policyBtn" type="button">سياسة الاستبدال والاسترجاع</button></li>' +
         '</ul></div>' +
@@ -288,7 +288,7 @@
       '<div class="footer-bottom"><span id="policyFooter"></span><span>مَزيج © <span id="yearNow"></span></span></div>' +
     '</div></footer>' +
     '<a class="wa-float" id="waFloat" href="' + WA + '?text=' + encodeURIComponent('أهلًا مَزيج، عندي استفسار') +
-      '" target="_blank" rel="noopener" aria-label="تواصل معنا واتساب"><i class="ri-whatsapp-line" aria-hidden="true"></i></a>';
+      '" target="_blank" rel="noopener noreferrer" aria-label="تواصل معنا واتساب"><i class="ri-whatsapp-line" aria-hidden="true"></i></a>';
   document.body.appendChild(footerHost);
   footerHost.querySelector('#policyFooter').textContent =
     'سياسة الاستبدال والاسترجاع: ' + settings.policyText;
@@ -324,8 +324,8 @@
           '<div class="totals" id="totals"></div>' +
           '<form class="checkout" id="checkoutForm">' +
             '<h3>بيانات التوصيل</h3>' +
-            '<label class="field">الاسم<input type="text" name="name" autocomplete="name" required></label>' +
-            '<label class="field">رقم التلفون<input type="tel" name="phone" autocomplete="tel" inputmode="tel" required placeholder="01xxxxxxxxx"></label>' +
+            '<label class="field">الاسم<input type="text" name="name" autocomplete="name" maxlength="80" required></label>' +
+            '<label class="field">رقم التلفون<input type="tel" name="phone" autocomplete="tel" inputmode="tel" maxlength="20" required placeholder="01xxxxxxxxx"></label>' +
             '<fieldset class="delivery-method"><legend>طريقة الاستلام</legend><div class="delivery-options">' +
               '<label class="delivery-option"><input type="radio" name="deliveryMethod" value="delivery" checked><span><strong>توصيل لحد البيت</strong><small>الشحن حسب المنطقة، والديبوزيت اختياري</small></span></label>' +
               '<label class="delivery-option pickup-option"><input type="radio" name="deliveryMethod" value="pickup"><span><strong>استلام من المحل</strong><small>بدون شحن وبدون ديبوزيت — الدفع عند الاستلام</small></span></label>' +
@@ -339,8 +339,8 @@
             '</select></label>' +
             '<p class="pickup-info" id="pickupInfo" hidden>استلام من المحل: ميت سلسيل، ميدان المحطة، خلف قهوة السعيد حمزة. يوميًا من 3 عصرًا إلى 12 مساءً. بدون شحن وبدون ديبوزيت، والدفع عند الاستلام.</p>' +
             '<label class="field" id="govField">المحافظة<select name="governorate" required></select></label>' +
-            '<label class="field" id="addressField">العنوان بالتفصيل<textarea name="address" rows="2" required></textarea></label>' +
-            '<label class="field">ملاحظات (اختياري)<textarea name="notes" rows="2"></textarea></label>' +
+            '<label class="field" id="addressField">العنوان بالتفصيل<textarea name="address" rows="2" maxlength="300" required></textarea></label>' +
+            '<label class="field">ملاحظات (اختياري)<textarea name="notes" rows="2" maxlength="500"></textarea></label>' +
             '<fieldset><legend>طريقة دفع الباقي عند الاستلام</legend><div class="radio-row">' +
               '<label id="payCodOpt"><input type="radio" name="pay" value="عند الاستلام" checked><span>عند الاستلام</span></label>' +
               '<label id="payWalletOpt"><input type="radio" name="pay" value="محفظة إلكترونية"><span>محفظة إلكترونية</span></label>' +
@@ -354,7 +354,7 @@
               '<label><input type="radio" name="depositPay" value="محفظة إلكترونية" checked><span>محفظة إلكترونية</span></label>' +
               '<label><input type="radio" name="depositPay" value="إنستا باي"><span>إنستا باي</span></label>' +
             '</div></fieldset>' +
-            '<label class="field" id="proofField" hidden>صورة إثبات تحويل الديبوزيت (اختياري)<input type="file" id="proofInput" accept="image/*"></label>' +
+            '<label class="field" id="proofField" hidden>صورة إثبات تحويل الديبوزيت (اختياري)<input type="file" id="proofInput" accept="image/jpeg,image/png,image/webp,image/gif"></label>' +
             '<img class="proof-preview" id="proofPreview" alt="معاينة إثبات الديبوزيت" hidden>' +
             '<button class="btn" type="submit" id="submitOrderBtn">تأكيد الطلب</button>' +
           '</form>' +
@@ -399,7 +399,7 @@
     document.dispatchEvent(new CustomEvent('mazij:add-to-cart', { detail: item }));
     if (item.original == null) item.original = originalOf(item);
     var found = cart.find(function (c) { return c.id === item.id; });
-    if (found) { found.qty++; found.price = item.price; found.original = item.original; }
+    if (found) { found.qty = Math.min(99, found.qty + 1); found.price = item.price; found.original = item.original; }
     else { item.qty = 1; cart.push(item); }
     item.saleApplied = true;
     orderJustPlaced = false;
@@ -485,7 +485,7 @@
         MazijStore.saveCart(cart); renderCartCount(); renderCart();
       });
       plus.addEventListener('click', function () {
-        c.qty++; MazijStore.saveCart(cart); renderCartCount(); renderCart();
+        c.qty = Math.min(99, c.qty + 1); MazijStore.saveCart(cart); renderCartCount(); renderCart();
       });
       qty.appendChild(minus);
       qty.appendChild(el('span', null, String(c.qty)));
@@ -586,23 +586,41 @@
   overlays.querySelector('#proofInput').addEventListener('change', function (e) {
     var file = e.target.files[0];
     if (!file) return;
-    var reader = new FileReader();
-    reader.onload = function () {
-      var img = new Image();
-      img.onload = function () {
-        var scale = Math.min(1, 800 / img.width);
-        var canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        proofData = canvas.toDataURL('image/jpeg', 0.72);
-        var prev = overlays.querySelector('#proofPreview');
-        prev.src = proofData; prev.hidden = false;
-        toast('تم رفع صورة إثبات الديبوزيت');
+    // فحص بالمحتوى الفعلي: صورة راستر فقط وبحد أقصى 10 ميجا (لا SVG/سكربتات)
+    MazijSecurity.validateImageFile(file).then(function (check) {
+      if (!check.ok) {
+        proofData = ''; e.target.value = '';
+        overlays.querySelector('#proofPreview').hidden = true;
+        toast(MazijSecurity.imageErrorAr(check.error));
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          if (img.width * img.height > 40000000) {
+            proofData = ''; e.target.value = '';
+            toast('الصورة أبعادها كبيرة أوي، اختار صورة أصغر');
+            return;
+          }
+          var scale = Math.min(1, 800 / img.width);
+          var canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          proofData = canvas.toDataURL('image/jpeg', 0.72);
+          var prev = overlays.querySelector('#proofPreview');
+          prev.src = proofData; prev.hidden = false;
+          toast('تم رفع صورة إثبات الديبوزيت');
+        };
+        img.onerror = function () {
+          proofData = ''; e.target.value = '';
+          toast('الصورة مكملتش، جرّب صورة تانية');
+        };
+        img.src = reader.result;
       };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
+      reader.readAsDataURL(file);
+    });
   });
 
   // إتمام الطلب وتسجيله في الداتا بيز
@@ -621,6 +639,32 @@
       toast('اكتب رقم موبايل مصري صحيح من 11 رقم يبدأ 010 أو 011 أو 012 أو 015');
       return;
     }
+    // تحقق صارم قبل الإرسال: قيم القوائم من قوائم ثابتة، وأطوال محدودة.
+    // (الحماية الحقيقية في قاعدة البيانات؛ ده يمنع العبث والأخطاء بدري.)
+    var zoneVal = String(fd.get('zone') || '');
+    if (['mit-salsil', 'dakahlia', 'outside', 'pickup'].indexOf(zoneVal) === -1) {
+      toast('اختار منطقة التوصيل'); return;
+    }
+    if (zoneVal !== 'pickup') {
+      var govVal = String(fd.get('governorate') || '');
+      if (GOVERNORATES.indexOf(govVal) === -1) { toast('اختار المحافظة'); return; }
+      var addrVal = String(fd.get('address') || '').trim();
+      if (addrVal.length < 10 || addrVal.length > MazijSecurity.limits.address) {
+        toast('اكتب عنوانك بالتفصيل (من 10 لـ300 حرف)');
+        form.querySelector('[name="address"]').focus();
+        return;
+      }
+    }
+    if (String(fd.get('notes') || '').length > MazijSecurity.limits.notes) {
+      toast('الملاحظات طويلة أوي، اختصرها شوية'); return;
+    }
+    if (['عند الاستلام', 'محفظة إلكترونية', 'إنستا باي'].indexOf(String(fd.get('pay') || '')) === -1 ||
+        ['phone', 'pay'].indexOf(String(fd.get('depositChoice') || 'phone')) === -1) {
+      toast('راجع اختيارات الدفع'); return;
+    }
+    if (cart.length > 50 || cart.some(function (c) { return !(c.qty >= 1 && c.qty <= 99); })) {
+      toast('راجع سلة التسوق'); return;
+    }
     var risk = MazijRisk.assess({ name: fd.get('name'), phone: phone,
       address: fd.get('zone') === 'pickup' ? '' : fd.get('address') });
     var custDisc = customerDiscount(subtotal());
@@ -628,6 +672,21 @@
     var t = MazijStore.calcTotals(subtotal(), custDisc, fd.get('zone'), payDep);
     t.grossTotal = grossTotal(); t.saleDiscount = t.grossTotal - t.subtotal; t.afterSaleTotal = t.subtotal;
     var orderId = 'MZ-' + Date.now().toString(36).toUpperCase().slice(-6);
+    // مفتاح منع التكرار: ثابت لنفس محاولة الشراء (نفس السلة والتلفون)
+    // حتى ينجح الطلب، عشان إعادة المحاولة بعد قطع نت ما تعملش طلب مكرر.
+    var idemKey = (function () {
+      var fp = phone + '|' + cart.map(function (c) {
+        return c.id + 'x' + c.qty;
+      }).join(',') + '|' + t.net + '|' + zoneVal;
+      try {
+        var saved = JSON.parse(sessionStorage.getItem('mazij_checkout_idem_v1') || 'null');
+        if (saved && saved.key && saved.fp === fp) return saved.key;
+        var key = MazijSecurity.randomId();
+        sessionStorage.setItem('mazij_checkout_idem_v1',
+          JSON.stringify({ key: key, fp: fp }));
+        return key;
+      } catch (err) { return MazijSecurity.randomId(); }
+    })();
     var order = {
       id: orderId, createdAt: new Date().toISOString(), status: 'تم طلبه',
       customer: { name: fd.get('name'), phone: phone, zone: fd.get('zone'),
@@ -641,7 +700,8 @@
       depositChoice: fd.get('zone') === 'pickup' ? 'استلام من المحل' : (payDep ? 'دفع ديبوزيت دلوقتي' : 'تأكيد بالتليفون بدون ديبوزيت'),
       payMethod: fd.get('pay'),
       depositMethod: fd.get('zone') === 'pickup' ? 'بدون ديبوزيت — استلام من المحل' : (payDep ? fd.get('depositPay') : 'بدون ديبوزيت — تأكيد بالتليفون'),
-      proof: payDep ? (proofData || '') : ''
+      proof: payDep ? (proofData || '') : '',
+      idempotency_key: idemKey
     };
     var btn = overlays.querySelector('#submitOrderBtn');
     btn.disabled = true; btn.textContent = 'بنبعت طلبك…';
@@ -711,7 +771,7 @@
       var acts = overlays.querySelector('#orderDoneActions');
       acts.textContent = '';
       var waBtn = el('a', 'btn small', 'أكد طلبك واتساب');
-      waBtn.target = '_blank'; waBtn.rel = 'noopener';
+      waBtn.target = '_blank'; waBtn.rel = 'noopener noreferrer';
       waBtn.href = WA + '?text=' + encodeURIComponent(orderWaText(false));
       acts.appendChild(waBtn);
       var trackBtn = el('a', 'btn small ghost', 'تابع طلبك');
@@ -723,6 +783,7 @@
         acts.appendChild(accBtn);
       }
       cart = []; proofData = ''; orderJustPlaced = true;
+      try { sessionStorage.removeItem('mazij_checkout_idem_v1'); } catch (e) {}
       MazijStore.saveCart(cart);
       renderCartCount(); renderCart();
       form.reset();
@@ -766,7 +827,7 @@
       var acts = overlays.querySelector('#orderDoneActions');
       acts.textContent = '';
       var waBtn = el('a', 'btn small', 'ابعت طلبك واتساب');
-      waBtn.target = '_blank'; waBtn.rel = 'noopener';
+      waBtn.target = '_blank'; waBtn.rel = 'noopener noreferrer';
       waBtn.href = WA + '?text=' + encodeURIComponent(orderWaText(true));
       acts.appendChild(waBtn);
       var callBtn = el('a', 'btn small ghost', 'كلمنا تليفون');
@@ -1045,12 +1106,12 @@
     });
     info.appendChild(add);
     var ask = el('a', 'btn ghost ask-wa', 'اسأل عن المنتج ده واتساب');
-    ask.target = '_blank'; ask.rel = 'noopener';
+    ask.target = '_blank'; ask.rel = 'noopener noreferrer';
     ask.href = WA + '?text=' + encodeURIComponent('أهلًا مَزيج، عايز أسأل عن: ' + p.name +
       ' — سعره بعد الخصم ' + money(MazijSale(isPerfume ? pvPrice(PV[0]) : p.price)));
     info.appendChild(ask);
     var plink = el('a', 'product-page-link', 'صفحة المنتج والمشاركة');
-    plink.href = window.MAZIJ_BASE + 'product/' + p.id + '.html';
+    plink.href = window.MAZIJ_BASE + 'product/' + encodeURIComponent(p.id) + '.html';
     info.appendChild(plink);
     info.appendChild(el('p', 'tnote', 'التوصيل ' + settings.deliveryDaysText + ' لكل المحافظات' + (settings.depositEnabled === false ? '.' : '، والديبوزيت اختياري.') + ' الاستبدال خلال ' + settings.returnDays + ' يوم للمقفول واستبدال فوري للمعيب.'));
     grid.appendChild(info);
@@ -1066,7 +1127,7 @@
       var relGrid = el('div', 'related-grid');
       rel.forEach(function (x) {
         var a = el('a', 'related-card');
-        a.href = window.MAZIJ_BASE + 'product/' + x.id + '.html';
+        a.href = window.MAZIJ_BASE + 'product/' + encodeURIComponent(x.id) + '.html';
         var im = el('img'); im.loading = 'lazy'; im.alt = x.name;
         im.src = MazijImg((x.images && x.images[0]) || 'assets/img/bottle-100ml.webp');
         a.appendChild(im);
@@ -1277,7 +1338,7 @@
       '<img src="' + MazijImg('assets/img/mazij-logo.webp') + '" alt="لوجو مَزيج">' +
       '<h2>الموقع دلوقتي فيه صيانة</h2>' +
       '<p>بيحصل فيه تغييرات، جرّب تاني بعدين.</p>' +
-      '<a class="btn" href="' + WA + '" target="_blank" rel="noopener">كلمنا واتساب</a></div>';
+      '<a class="btn" href="' + WA + '" target="_blank" rel="noopener noreferrer">كلمنا واتساب</a></div>';
     document.body.appendChild(overlay);
     var maintOn = false;
     function syncMaint() {

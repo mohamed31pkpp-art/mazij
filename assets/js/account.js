@@ -48,10 +48,12 @@
     var form = el('form', 'form-grid');
     var idLabel = el('label', 'field', 'رقم الطلب');
     var idInput = el('input'); idInput.placeholder = 'MZ-XXXXXX'; idInput.required = true;
+    idInput.maxLength = MazijSecurity.limits.orderId; idInput.autocomplete = 'off';
     idInput.autocomplete = 'off'; idLabel.appendChild(idInput); form.appendChild(idLabel);
     var phLabel = el('label', 'field', 'رقم الموبايل');
     var phInput = el('input'); phInput.type = 'tel'; phInput.inputMode = 'tel';
     phInput.placeholder = '01xxxxxxxxx'; phInput.required = true;
+    phInput.maxLength = MazijSecurity.limits.phone; phInput.autocomplete = 'tel';
     phLabel.appendChild(phInput); form.appendChild(phLabel);
     var wrap = el('div');
     var btn = el('button', 'btn small', 'تابع الطلب'); btn.type = 'submit';
@@ -59,6 +61,11 @@
     var result = el('div', 'track-result');
     form.addEventListener('submit', function (e) {
       e.preventDefault();
+      if (!/^[A-Za-z0-9-]{3,32}$/.test(idInput.value.trim()) ||
+          !MazijRisk.validEgyptianMobile(phInput.value.replace(/[\s-]/g, ''))) {
+        result.textContent = 'اكتب رقم طلب صحيح ورقم موبايل مصري صحيح من 11 رقم';
+        return;
+      }
       result.textContent = 'بندوّر على طلبك…';
       MazijCloud.ready.then(function () {
         return MazijCloud.trackOrder(idInput.value, phInput.value);
@@ -208,16 +215,19 @@
     var mode = 'login';
     var form = el('form', 'form-grid');
     var nameLabel = el('label', 'field', 'الاسم');
-    var nameInput = el('input'); nameInput.name = 'mazij-customer-name'; nameInput.autocomplete = 'off';
+    var nameInput = el('input'); nameInput.name = 'mazij-customer-name'; nameInput.autocomplete = 'name';
+    nameInput.maxLength = MazijSecurity.limits.name;
     nameLabel.appendChild(nameInput); nameLabel.hidden = true;
     form.appendChild(nameLabel);
     var phoneLabel = el('label', 'field', 'رقم الموبايل');
     var phoneInput = el('input'); phoneInput.type = 'tel'; phoneInput.inputMode = 'tel';
-    phoneInput.name = 'mazij-customer-phone'; phoneInput.autocomplete = 'off'; phoneInput.placeholder = '01xxxxxxxxx';
+    phoneInput.name = 'mazij-customer-phone'; phoneInput.autocomplete = 'username'; phoneInput.placeholder = '01xxxxxxxxx';
+    phoneInput.maxLength = MazijSecurity.limits.phone;
     phoneLabel.appendChild(phoneInput); form.appendChild(phoneLabel);
     var passLabel = el('label', 'field', 'كلمة السر');
     var passInput = el('input'); passInput.type = 'password';
-    passInput.name = 'mazij-customer-pass'; passInput.autocomplete = 'off';
+    passInput.name = 'mazij-customer-pass'; passInput.autocomplete = 'current-password';
+    passInput.maxLength = MazijSecurity.limits.password;
     passLabel.appendChild(passInput); form.appendChild(passLabel);
     var submitWrap = el('div');
     var submit = el('button', 'btn small', 'تسجيل الدخول'); submit.type = 'submit';
@@ -226,7 +236,12 @@
       e.preventDefault();
       var phone = phoneInput.value.replace(/[\s-]/g, '');
       if (!MazijRisk.validEgyptianMobile(phone)) { UI.toast('اكتب رقم موبايل مصري صحيح يبدأ 010 أو 011 أو 012 أو 015'); return; }
-      if (passInput.value.length < 6) { UI.toast('كلمة السر لازم 6 حروف أو أرقام على الأقل'); return; }
+      if (passInput.value.length < (mode === 'register' ? 8 : 6)) {
+        UI.toast(mode === 'register'
+          ? 'كلمة السر لازم 8 حروف أو أرقام على الأقل'
+          : 'كلمة السر لازم 6 حروف أو أرقام على الأقل');
+        return;
+      }
       if (mode === 'register' && !MazijStore.validFullName(nameInput.value)) { UI.toast('اكتب اسمك'); nameInput.focus(); return; }
       submit.disabled = true;
       MazijCloud.ready.then(function () {
@@ -251,7 +266,7 @@
       mode = mode === 'login' ? 'register' : 'login';
       nameLabel.hidden = mode === 'login';
       submit.textContent = mode === 'login' ? 'تسجيل الدخول' : 'إنشاء الحساب';
-      passInput.autocomplete = 'off';
+      passInput.autocomplete = mode === 'register' ? 'new-password' : 'current-password';
       toggle.textContent = mode === 'login'
         ? 'لسه معندكش حساب؟ اعمل حساب برقم الموبايل' : 'عندك حساب؟ سجل دخولك';
     });
@@ -266,15 +281,18 @@
     var emode = 'login';
     var eform = el('form', 'form-grid');
     var enameLabel = el('label', 'field', 'الاسم');
-    var enameInput = el('input'); enameInput.name = 'mazij-email-name'; enameInput.autocomplete = 'off';
+    var enameInput = el('input'); enameInput.name = 'mazij-email-name'; enameInput.autocomplete = 'name';
+    enameInput.maxLength = MazijSecurity.limits.name;
     enameLabel.appendChild(enameInput); enameLabel.hidden = true; eform.appendChild(enameLabel);
     var emailLabel = el('label', 'field', 'الجيميل');
     var emailInput = el('input'); emailInput.type = 'email'; emailInput.inputMode = 'email';
-    emailInput.name = 'mazij-email-address'; emailInput.autocomplete = 'off'; emailInput.placeholder = 'name@gmail.com';
+    emailInput.name = 'mazij-email-address'; emailInput.autocomplete = 'username'; emailInput.placeholder = 'name@gmail.com';
+    emailInput.maxLength = MazijSecurity.limits.email;
     emailLabel.appendChild(emailInput); eform.appendChild(emailLabel);
     var epassLabel = el('label', 'field', 'كلمة السر');
     var epassInput = el('input'); epassInput.type = 'password';
-    epassInput.name = 'mazij-email-pass'; epassInput.autocomplete = 'off';
+    epassInput.name = 'mazij-email-pass'; epassInput.autocomplete = 'current-password';
+    epassInput.maxLength = MazijSecurity.limits.password;
     epassLabel.appendChild(epassInput); eform.appendChild(epassLabel);
     var esubmitWrap = el('div');
     var esubmit = el('button', 'btn small', 'تسجيل الدخول'); esubmit.type = 'submit';
@@ -282,8 +300,14 @@
     eform.addEventListener('submit', function (e) {
       e.preventDefault();
       var email = emailInput.value.trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { UI.toast('اكتب جيميل صحيح'); return; }
-      if (epassInput.value.length < 6) { UI.toast('كلمة السر لازم 6 حروف أو أرقام على الأقل'); return; }
+      if (email.length > MazijSecurity.limits.email ||
+          !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { UI.toast('اكتب جيميل صحيح'); return; }
+      if (epassInput.value.length < (emode === 'register' ? 8 : 6)) {
+        UI.toast(emode === 'register'
+          ? 'كلمة السر لازم 8 حروف أو أرقام على الأقل'
+          : 'كلمة السر لازم 6 حروف أو أرقام على الأقل');
+        return;
+      }
       if (emode === 'register' && !MazijStore.validFullName(enameInput.value)) { UI.toast('اكتب اسمك'); enameInput.focus(); return; }
       esubmit.disabled = true;
       MazijCloud.ready.then(function () {
@@ -307,6 +331,7 @@
     etoggle.type = 'button'; etoggle.style.marginTop = '14px';
     etoggle.addEventListener('click', function () {
       emode = emode === 'login' ? 'register' : 'login';
+      epassInput.autocomplete = emode === 'register' ? 'new-password' : 'current-password';
       enameLabel.hidden = emode === 'login';
       esubmit.textContent = emode === 'login' ? 'تسجيل الدخول' : 'إنشاء الحساب';
       etoggle.textContent = emode === 'login'
@@ -424,10 +449,12 @@
     if (profile.loading) c.appendChild(el('p', 'tnote', 'بنكمّل تحميل بياناتك…'));
     var form = el('form', 'form-grid');
     var nameLabel = el('label', 'field', 'الاسم');
-    var nameInput = el('input'); nameInput.value = profile.name || user.displayName || '';
+    var nameInput = el('input'); nameInput.maxLength = MazijSecurity.limits.name;
+    nameInput.value = profile.name || user.displayName || '';
     nameLabel.appendChild(nameInput); form.appendChild(nameLabel);
     var phoneLabel = el('label', 'field', 'رقم التلفون');
     var phoneInput = el('input'); phoneInput.type = 'tel'; phoneInput.inputMode = 'tel';
+    phoneInput.maxLength = MazijSecurity.limits.phone;
     phoneInput.value = profile.phone || '';
     phoneLabel.appendChild(phoneInput); form.appendChild(phoneLabel);
     var saveWrap = el('div');
@@ -436,7 +463,11 @@
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       if (!MazijStore.validFullName(nameInput.value)) { UI.toast('اكتب اسمك'); nameInput.focus(); return; }
-      MazijCloud.saveProfile({ name: nameInput.value.trim(), phone: phoneInput.value.trim() })
+      var profPhone = phoneInput.value.replace(/[\s-]/g, '');
+      if (profPhone && !MazijRisk.validEgyptianMobile(profPhone)) {
+        UI.toast('اكتب رقم موبايل مصري صحيح أو سيبه فاضي'); phoneInput.focus(); return;
+      }
+      MazijCloud.saveProfile({ name: nameInput.value.trim(), phone: profPhone })
         .then(function () { UI.toast('اتحفظت بياناتك'); })
         .catch(function () { UI.toast('الحفظ مكملش، حاول تاني'); });
     });
@@ -467,15 +498,21 @@
     var aform = el('form', 'form-grid');
     var govLabel = el('label', 'field', 'المحافظة');
     var govInput = el('input'); govInput.required = true;
+    govInput.maxLength = MazijSecurity.limits.governorate;
     govLabel.appendChild(govInput); aform.appendChild(govLabel);
     var addrLabel = el('label', 'field', 'العنوان بالتفصيل');
     var addrInput = el('input'); addrInput.required = true;
+    addrInput.maxLength = MazijSecurity.limits.address;
     addrLabel.appendChild(addrInput); aform.appendChild(addrLabel);
     var addWrap = el('div');
     var add = el('button', 'btn small', 'إضافة عنوان'); add.type = 'submit';
     addWrap.appendChild(add); aform.appendChild(addWrap);
     aform.addEventListener('submit', function (e) {
       e.preventDefault();
+      if (addresses.length >= 10) { UI.toast('وصلت لأقصى عدد عناوين محفوظة (10)'); return; }
+      if (govInput.value.trim().length < 2 || addrInput.value.trim().length < 10) {
+        UI.toast('اكتب المحافظة والعنوان بالتفصيل'); return;
+      }
       var next = addresses.concat([{ governorate: govInput.value.trim(), address: addrInput.value.trim() }]);
       MazijCloud.saveProfile({ addresses: next }).then(render);
     });
