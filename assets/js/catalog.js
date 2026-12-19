@@ -140,7 +140,7 @@
     add.addEventListener('click', function () {
       var v = current();
       UI.addToCart({ id: p.id + '-' + v.key, productId: p.id, name: p.name, variant: v.label,
-        price: MazijSale(variantPrice(p, v)), image: variantImage(v) });
+        price: MazijSale(variantPrice(p, v)), original: variantPrice(p, v), image: variantImage(v) });
     });
     var details = el('button', 'btn small details', 'التفاصيل والمكونات');
     details.type = 'button';
@@ -234,7 +234,7 @@
       var extra = caseCb && caseCb.checked ? MazijSale(50) : 0;
       UI.addToCart({
         id: p.id + (extra ? '-case' : ''), productId: p.id, name: p.name,
-        variant: extra ? 'مع علبة ومنديل' : '', price: MazijSale(p.price) + extra,
+        variant: extra ? 'مع علبة ومنديل' : '', price: MazijSale(p.price) + extra, original: p.price + (extra ? 50 : 0),
         image: (p.images && p.images[0]) || BOTTLES['100']
       });
     });
@@ -585,7 +585,7 @@
         id: 'pkg-' + size + '-' + selected.slice().sort().join('|'),
         name: 'باكدج تيستر ' + size + ' مل (6 أنواع)',
         variant: selected.join('، '),
-        price: MazijSale(size === 10 ? 300 : 150),
+        price: MazijSale(size === 10 ? 300 : 150), original: (size === 10 ? 300 : 150),
         image: BOTTLES.tester
       });
       selected = [];

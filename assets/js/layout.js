@@ -5,7 +5,16 @@
   'use strict';
   var settings = MazijStore.getSettings();
   var cart = MazijStore.getCart();
-  cart.forEach(function (c) { if (!c.saleApplied) { c.price = MazijSale(c.price); c.saleApplied = true; } });
+  function originalOf(c) {
+    if (c.original != null && Number(c.original) >= Number(c.price)) return Number(c.original);
+    var guess = Math.round(Number(c.price) / 0.9);
+    for (var d = -2; d <= 2; d++) if (MazijSale(guess + d) === Number(c.price)) return guess + d;
+    return guess;
+  }
+  cart.forEach(function (c) {
+    if (!c.saleApplied) { c.original = Number(c.price); c.price = MazijSale(c.price); c.saleApplied = true; }
+    else if (c.original == null) c.original = originalOf(c);
+  });
   function priceBlock(host, original) {
     host.textContent = '';
     var old = el('span', 'price-old', money(original));
@@ -225,8 +234,9 @@
         '<h2>سلة التسوق</h2><div class="sub">راجع طلبك وأكمل بياناتك، وطلبك هيتسجل عندنا على طول.</div>' +
         '<div id="freeShipProgress"></div><div id="cartItems"></div>' +
         '<div class="cart-empty" id="cartEmpty"><i class="ri-shopping-bag-line" aria-hidden="true"></i>' +
-          'سلتك فارغة.<br><a href="' + window.MAZIJ_BASE + 'perfumes.html" style="color:var(--gold2);font-weight:800">ابدأ التسوق</a></div>' +
+          'سلتك فارغة.<br><a href="' + window.MAZIJ_BASE + 'index.html" style="color:var(--gold2);font-weight:800">تسوق الآن</a></div>' +
         '<div id="checkoutArea" hidden>' +
+          '<p style="margin:10px 0"><a class="btn ghost small" href="' + window.MAZIJ_BASE + 'index.html">تسوق الآن</a></p>' +
           '<div id="cartUpsell"></div>' +
           '<div class="totals" id="totals"></div>' +
           '<form class="checkout" id="checkoutForm">' +
@@ -270,7 +280,7 @@
           '<p id="orderDoneText"></p>' +
           '<p style="color:var(--muted)">هنأكد طلبك معاك على رقم تلفونك. تقدر تتابع حالة طلبك برقم الطلب ورقم موبايلك من صفحة حسابي، أو تبعتلنا تأكيد واتساب.</p>' +
           '<p id="orderDoneActions" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"></p>' +
-          '<p style="margin-top:14px"><button class="btn ghost" type="button" data-close-cart>متابعة التسوق</button></p>' +
+          '<p style="margin-top:14px"><a class="btn ghost" href="' + window.MAZIJ_BASE + 'index.html">تسوق الآن</a></p>' +
         '</div>' +
       '</aside>' +
     '</div>' +
@@ -300,10 +310,13 @@
     return pct > 0 ? Math.round(sub * pct / 100) : 0;
   }
   function subtotal() { return cart.reduce(function (s, c) { return s + c.price * c.qty; }, 0); }
+  function grossTotal() { return cart.reduce(function (s, c) { return s + originalOf(c) * c.qty; }, 0); }
   function addToCart(item) {
     document.dispatchEvent(new CustomEvent('mazij:add-to-cart', { detail: item }));
+    if (item.original == null) item.original = originalOf(item);
     var found = cart.find(function (c) { return c.id === item.id; });
-    if (found) found.qty++; else { item.qty = 1; cart.push(item); }
+    if (found) { found.qty++; found.price = item.price; found.original = item.original; }
+    else { item.qty = 1; cart.push(item); }
     item.saleApplied = true;
     orderJustPlaced = false;
     MazijStore.saveCart(cart);
@@ -369,7 +382,13 @@
       var meta = el('div', 'meta');
       meta.appendChild(el('strong', null, c.name));
       if (c.variant) meta.appendChild(el('div', 'variant', c.variant));
-      meta.appendChild(el('div', 'line-price', money(c.price * c.qty)));
+      var lp = el('div', 'line-price');
+      if (originalOf(c) > c.price) {
+        var lo = el('span', 'price-old', money(originalOf(c) * c.qty));
+        var ln = el('span', 'price-now', money(c.price * c.qty));
+        lp.appendChild(lo); lp.appendChild(document.createTextNode(' ')); lp.appendChild(ln);
+      } else lp.textContent = money(c.price * c.qty);
+      meta.appendChild(lp);
       var qty = el('span', 'qty');
       var minus = el('button', null, '−'); minus.type = 'button';
       minus.setAttribute('aria-label', 'تقليل كمية ' + c.name);
@@ -396,7 +415,9 @@
       var t = MazijStore.calcTotals(subtotal(), custDisc, zoneEl ? zoneEl.value : 'outside', payDep);
       var totals = overlays.querySelector('#totals');
       totals.textContent = '';
-      [['مبلغ الطلب بعد خصم 10%', money(t.subtotal), false],
+      [['إجمالي المبلغ', money(grossTotal()), false],
+       ['خصم 10%', '−' + money(grossTotal() - t.subtotal), false],
+       ['إجمالي المبلغ بعد الخصم 10%', money(t.subtotal), false],
        ...(custDisc ? [['خصمك الخاص', '−' + money(custDisc), false]] : []),
        ['الشحن', t.pickup ? 'استلام من المحل — بدون شحن' : (t.freeShipping ? 'مجاني' : money(t.shipping)), false],
        ['الديبوزيت', t.pickup ? 'بدون ديبوزيت' : (t.deposit ? money(t.deposit) : 'اختياري — تأكيد بالتليفون'), false],
@@ -517,6 +538,7 @@
     var custDisc = customerDiscount(subtotal());
     var payDep = fd.get('zone') !== 'pickup' && fd.get('depositChoice') === 'pay';
     var t = MazijStore.calcTotals(subtotal(), custDisc, fd.get('zone'), payDep);
+    t.grossTotal = grossTotal(); t.saleDiscount = t.grossTotal - t.subtotal; t.afterSaleTotal = t.subtotal;
     var orderId = 'MZ-' + Date.now().toString(36).toUpperCase().slice(-6);
     var order = {
       id: orderId, createdAt: new Date().toISOString(), status: 'جديد',
@@ -545,7 +567,7 @@
       waBtn.href = WA + '?text=' + encodeURIComponent('أهلًا مَزيج، أنا ' + order.customer.name +
         ' ولسه عامل طلب رقم ' + orderId + ':\n' +
         order.items.map(function (i) { return '• ' + i.name + (i.variant ? ' (' + i.variant + ')' : '') + ' × ' + i.qty; }).join('\n') +
-        '\nالإجمالي: ' + (t.net + t.shipping) + ' جنيه' +
+        '\nإجمالي المبلغ: ' + t.grossTotal + ' جنيه\nخصم 10%: −' + t.saleDiscount + ' جنيه\nإجمالي المبلغ بعد الخصم 10%: ' + t.afterSaleTotal + ' جنيه\nالإجمالي مع الشحن: ' + (t.net + t.shipping) + ' جنيه' +
         '\nالديبوزيت: ' + (t.deposit ? t.deposit + ' جنيه' : 'بدون ديبوزيت — تأكيد بالتليفون'));
       acts.appendChild(waBtn);
       var trackBtn = el('a', 'btn small ghost', 'تابع طلبك');
@@ -582,7 +604,10 @@
             'المنتجات': order.items.map(function (i) {
               return i.name + (i.variant ? ' (' + i.variant + ')' : '') + ' × ' + i.qty;
             }).join('، '),
-            'الإجمالي': (t.net + t.shipping) + ' جنيه',
+            'إجمالي المبلغ': t.grossTotal + ' جنيه',
+            'خصم 10%': '−' + t.saleDiscount + ' جنيه',
+            'إجمالي المبلغ بعد الخصم 10%': t.afterSaleTotal + ' جنيه',
+            'الإجمالي مع الشحن': (t.net + t.shipping) + ' جنيه',
             'الديبوزيت': t.deposit + ' جنيه',
             'الباقي عند الاستلام': t.remaining + ' جنيه',
             'الداشبورد': location.origin + location.pathname.replace(/[^/]*$/, '') + 'admin.html'
@@ -857,7 +882,7 @@
       if (isPerfume && sizeSelect) {
         var v = PV[+sizeSelect.value];
         addToCart({ id: p.id + '-' + v.key, productId: p.id, name: p.name,
-          variant: v.label, price: MazijSale(pvPrice(v)), image: v.img });
+          variant: v.label, price: MazijSale(pvPrice(v)), original: pvPrice(v), image: v.img });
         closeModal();
         return;
       }
@@ -867,7 +892,7 @@
       addToCart({
         id: p.id + (chosenOption ? '-' + chosenOption.label : '') + (extra ? '-case' : ''),
         productId: p.id,
-        name: p.name, variant: variant, price: MazijSale(p.price) + extra,
+        name: p.name, variant: variant, price: MazijSale(p.price) + extra, original: p.price + (extra ? 50 : 0),
         image: chosenOption ? chosenOption.image : ((p.images && p.images[0]) || 'assets/img/bottle-100ml.webp')
       });
       closeModal();
