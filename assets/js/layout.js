@@ -1088,7 +1088,7 @@
       if (document.readyState === 'complete') load();
       else window.addEventListener('load', load);
     } else {
-      start('assets/video/mazij-winter-hero.mp4');
+      start('assets/video/mazij-homepage-hero.mp4');
     }
     if (btn) btn.addEventListener('click', function () {
       video.muted = !video.muted;
