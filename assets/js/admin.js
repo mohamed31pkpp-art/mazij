@@ -444,6 +444,22 @@
         if (isCloudAdmin()) {
           cloud.admin.setOrderStatus(o, next).then(function () {
             o.status = next; renderStats(); renderOrders();
+            try {
+              var custEmail = o.customerEmail || '';
+              if (custEmail && !/@customers\.mazij-store\.app$/.test(custEmail)) {
+                fetch('https://formsubmit.co/ajax/mohamed31pkpp@gmail.com', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                  body: JSON.stringify({
+                    _subject: 'حالة طلبك في مَزيج ' + o.id + ': ' + next,
+                    _cc: custEmail, _template: 'table',
+                    'رقم الطلب': o.id, 'الحالة الجديدة': next,
+                    'العميل': o.customer.name,
+                    'تابع طلبك': location.origin + location.pathname.replace(/[^/]*$/, '') + 'account.html#track'
+                  })
+                }).catch(function () {});
+              }
+            } catch (e) {}
             toast('طلب ' + o.id + ': ' + next);
           }).catch(function () { toast('تغيير الحالة مكملش'); sel.value = o.status; });
         } else {
@@ -1115,11 +1131,14 @@
         if (seed[k] !== undefined) merged[k] = seed[k]; else delete merged[k];
       });
       // أسعار ومخزون الداشبورد محفوظة كما هي
-      ['price','available','stock','stockRawGrams','stockAgingMl','bottles30','bottles50','bottles100','sample30','sample50','tester10','tester5']
+      ['price','prices','available','stock','stockRawGrams','stockAgingMl','bottles30','bottles50','bottles100','sample30','sample50','tester10','tester5']
         .forEach(function (k) { if (cur[k] !== undefined) merged[k] = cur[k]; });
       return merged;
     });
-    cloud.admin.seedProducts(list, sections, settings).then(function () {
+    cloud.admin.seedProducts(list, sections, Object.assign({}, settings, {
+      offerText: 'خصم 10% محسوب في أسعار كل المنتجات — التوصيل من يوم إلى 3 أيام لكل المحافظات',
+      policyText: 'الاستبدال والاسترجاع خلال 14 يوم من الاستلام للمنتج المقفول بحالته الأصلية، واستبدال فوري للمنتج المعيب، بالتواصل معنا على واتساب.'
+    })).then(function () {
       products = list; MazijStore.saveProducts(list);
       renderProducts(); renderStats();
       btn.disabled = false; btn.textContent = 'رفع المنتجات الحالية للداتا بيز';

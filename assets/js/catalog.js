@@ -7,7 +7,7 @@
     window.__mazijCatalogWaited = true;
     MazijCloud.productsReady.then(function () {
       var script = document.createElement('script');
-      script.src = 'assets/js/catalog.js?v=20261218z3';
+      script.src = window.MAZIJ_BASE + 'assets/js/catalog.js?v=20261219a';
       document.body.appendChild(script);
     });
     return;
@@ -57,6 +57,27 @@
     return s ? s.title : id;
   }
 
+  function nameClass(p) {
+    if (p.type === 'musk' || p.section === 'musk') return 'pname pname-musk';
+    if (p.section === 'women-perfume') return 'pname pname-women';
+    if (p.section === 'winter') return 'pname pname-winter';
+    if (p.section === 'oud') return 'pname pname-oud';
+    if (p.type === 'perfume') return 'pname pname-men';
+    return 'pname';
+  }
+  function askBtn(p, original) {
+    var a = el('a', 'btn small ghost ask-wa-card', 'اسأل واتساب');
+    a.target = '_blank'; a.rel = 'noopener';
+    a.setAttribute('aria-label', 'اسأل عن ' + p.name + ' واتساب');
+    a.href = UI.whatsapp + '?text=' + encodeURIComponent('أهلًا مَزيج، عايز أسأل عن: ' + p.name +
+      ' — سعره بعد الخصم ' + money(MazijSale(original)));
+    return a;
+  }
+  function lowStock(p, body) {
+    if (p.stock != null && p.stock > 0 && p.stock <= 3) {
+      body.appendChild(el('p', 'stock-low', 'باقي ' + p.stock + ' بس في المخزون'));
+    }
+  }
   function favButton(p) {
     var b = el('button', 'fav-btn');
     b.type = 'button';
@@ -84,7 +105,6 @@
     var card = el('article', 'card' + (p.available ? '' : ' out'));
     var ph = el('div', 'ph');
     if (tag) ph.appendChild(el('span', 'tag', tag));
-    ph.appendChild(el('span', 'discount-badge', 'خصم 10%'));
     ph.appendChild(favButton(p));
     var img = el('img'); img.src = MazijImg(BOTTLES['100']); img.alt = p.name; img.loading = 'lazy';
     img.style.cursor = 'pointer';
@@ -92,7 +112,7 @@
     img.addEventListener('click', function () { UI.openProductModal(p); });
     ph.appendChild(img); card.appendChild(ph);
     var body = el('div', 'body');
-    var title = el('h3', null, p.name);
+    var title = el('h3', nameClass(p), p.name);
     title.style.cursor = 'pointer';
     title.title = 'تفاصيل ومكونات ' + p.name;
     title.addEventListener('click', function () { UI.openProductModal(p); });
@@ -102,7 +122,7 @@
     var select = el('select', 'size-select');
     select.setAttribute('aria-label', 'اختيار حجم ' + p.name);
     VARIANTS.forEach(function (v, i) {
-      var o = el('option', null, v.label + ' — ' + money(variantPrice(p, v)));
+      var o = el('option', null, v.label + ' — ' + money(MazijSale(variantPrice(p, v))) + ' بدل ' + money(variantPrice(p, v)));
       o.value = String(i);
       select.appendChild(o);
     });
@@ -113,14 +133,14 @@
     add.setAttribute('aria-label', 'إضافة ' + p.name + ' للسلة');
     function current() { return VARIANTS[+select.value]; }
     function refresh() {
-      price.textContent = money(variantPrice(p, current()));
+      UI.priceBlock(price, variantPrice(p, current()));
       img.src = MazijImg(variantImage(current()));
     }
     select.addEventListener('change', refresh);
     add.addEventListener('click', function () {
       var v = current();
       UI.addToCart({ id: p.id + '-' + v.key, productId: p.id, name: p.name, variant: v.label,
-        price: variantPrice(p, v), image: variantImage(v) });
+        price: MazijSale(variantPrice(p, v)), image: variantImage(v) });
     });
     var details = el('button', 'btn small details', 'التفاصيل والمكونات');
     details.type = 'button';
@@ -129,6 +149,8 @@
     actions.appendChild(add);
     actions.appendChild(details);
     body.appendChild(actions);
+    lowStock(p, body);
+    body.appendChild(askBtn(p, variantPrice(p, VARIANTS[0])));
     card.appendChild(body);
     refresh();
     return card;
@@ -138,7 +160,6 @@
     var card = el('article', 'card' + (p.available ? '' : ' out'));
     var ph = el('div', 'ph');
     if (tag) ph.appendChild(el('span', 'tag', tag));
-    ph.appendChild(el('span', 'discount-badge', 'خصم 10%'));
     ph.appendChild(favButton(p));
     var img = el('img');
     img.src = MazijImg((p.images && p.images[0]) || BOTTLES['100']);
@@ -169,7 +190,11 @@
     }
     card.appendChild(ph);
     var body = el('div', 'body');
-    body.appendChild(el('h3', null, p.name));
+    var ititle = el('h3', nameClass(p));
+    var ilink = el('a', 'card-title-link', p.name);
+    ilink.href = window.MAZIJ_BASE + 'product/' + p.id + '.html';
+    ititle.appendChild(ilink);
+    body.appendChild(ititle);
     var badges = el('div', 'badges');
     if (p.details && p.details.indexOf('ضد الماء') !== -1) {
       var wb = el('span', 'badge');
@@ -188,7 +213,7 @@
       badges.appendChild(oh);
     }
     if (badges.children.length) body.appendChild(badges);
-    body.appendChild(el('div', 'price', money(p.price)));
+    var iprice = el('div', 'price'); UI.priceBlock(iprice, p.price); body.appendChild(iprice);
 
     var caseCb = null;
     if (p.type === 'glasses' && !p.caseIncluded) {
@@ -196,7 +221,7 @@
       caseCb = el('input'); caseCb.type = 'checkbox';
       caseCb.setAttribute('aria-label', 'إضافة علبة ومنديل لـ' + p.name);
       lbl.appendChild(caseCb);
-      lbl.appendChild(el('span', null, 'إضافة علبة ومنديل (+50 جنيه)'));
+      lbl.appendChild(el('span', null, 'إضافة علبة ومنديل (+' + money(MazijSale(50)) + ' بدل ' + money(50) + ')'));
       body.appendChild(lbl);
     }
 
@@ -206,10 +231,10 @@
     add.setAttribute('aria-label', 'إضافة ' + p.name + ' للسلة');
     add.addEventListener('click', function () {
       if (p.options && p.options.length) { UI.openProductModal(p); return; }
-      var extra = caseCb && caseCb.checked ? 50 : 0;
+      var extra = caseCb && caseCb.checked ? MazijSale(50) : 0;
       UI.addToCart({
         id: p.id + (extra ? '-case' : ''), productId: p.id, name: p.name,
-        variant: extra ? 'مع علبة ومنديل' : '', price: p.price + extra,
+        variant: extra ? 'مع علبة ومنديل' : '', price: MazijSale(p.price) + extra,
         image: (p.images && p.images[0]) || BOTTLES['100']
       });
     });
@@ -220,6 +245,8 @@
     actions.appendChild(add);
     actions.appendChild(details);
     body.appendChild(actions);
+    lowStock(p, body);
+    body.appendChild(askBtn(p, p.price));
     card.appendChild(body);
     return card;
   }
@@ -367,6 +394,17 @@
       if (p) picksHost.appendChild(cardFor(p, sectionTitle(p.section)));
     });
     var ps = document.getElementById('picksSkeleton'); if (ps) ps.hidden = true;
+    try {
+      var recentIds = JSON.parse(localStorage.getItem('mazij_recent_v1') || '[]');
+      var recentHost = document.getElementById('recentlyViewed');
+      var recentSec = document.getElementById('recentSection');
+      var recent = recentIds.map(function (id) { return products.find(function (x) { return x.id === id; }); })
+        .filter(Boolean).slice(0, 4);
+      if (recentHost && recentSec && recent.length) {
+        recentSec.hidden = false;
+        recent.forEach(function (p) { recentHost.appendChild(cardFor(p, 'شوهد مؤخرًا')); });
+      }
+    } catch (e) {}
     if (!winterHost.children.length) winterHost.appendChild(el('p', 'empty-note', 'الاستوك الشتوي بيتحمل، افتح صفحة العطور لعرض كل الأنواع.'));
     if (!picksHost.children.length) { var pf = document.getElementById('picksFallback'); if (pf) pf.hidden = false; }
     hideSkeleton();
@@ -547,7 +585,7 @@
         id: 'pkg-' + size + '-' + selected.slice().sort().join('|'),
         name: 'باكدج تيستر ' + size + ' مل (6 أنواع)',
         variant: selected.join('، '),
-        price: size === 10 ? 300 : 150,
+        price: MazijSale(size === 10 ? 300 : 150),
         image: BOTTLES.tester
       });
       selected = [];

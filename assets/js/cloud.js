@@ -50,6 +50,15 @@
     if (d.length === 12 && d.indexOf('20') === 0) d = '0' + d.slice(2);
     return d;
   }
+  function phoneHash(orderId, phone) {
+    var str = String(orderId) + ':' + String(phone || '').replace(/[^0-9]/g, '');
+    var h1 = 0x811c9dc5, h2 = 0x01000193;
+    for (var i = 0; i < str.length; i++) {
+      h1 = Math.imul(h1 ^ str.charCodeAt(i), 0x01000193) >>> 0;
+      h2 = Math.imul(h2 + str.charCodeAt(i), 0x85ebca6b) >>> 0;
+    }
+    return h1.toString(16) + '-' + h2.toString(16);
+  }
   function syntheticPhone(email) {
     var m = /^([0-9]+)@customers\.mazij-store\.app$/.exec(normEmail(email));
     return m ? m[1] : '';
@@ -223,6 +232,32 @@
         fn(list);
       }, function () { fn([]); });
     },
+    trackOrder: function (orderId, phone) {
+      if (!db) return Promise.reject(new Error('not-configured'));
+      return F.getDoc(F.doc(db, 'tracking', String(orderId || '').trim().toUpperCase())).then(function (snap) {
+        if (!snap.exists()) throw new Error('رقم الطلب مش موجود، راجعه وحاول تاني');
+        var d = snap.data();
+        if (d.phoneHash !== phoneHash(d.id, phone)) throw new Error('رقم الموبايل مش مطابق لرقم الطلب');
+        return d;
+      });
+    },
+    watchNotifications: function (fn) {
+      if (!user || !db) { fn([]); return function () {}; }
+      var q = F.query(F.collection(db, 'users', user.uid, 'notifications'),
+        F.orderBy('createdAt', 'desc'), F.limit(30));
+      return F.onSnapshot(q, function (snap) {
+        var list = [];
+        snap.forEach(function (d) { list.push(Object.assign({ id: d.id }, d.data())); });
+        fn(list);
+      }, function () { fn([]); });
+    },
+    markNotificationsRead: function (list) {
+      if (!user || !db) return Promise.resolve();
+      var jobs = (list || []).filter(function (n) { return !n.read; }).map(function (n) {
+        return F.updateDoc(F.doc(db, 'users', user.uid, 'notifications', n.id), { read: true }).catch(function () {});
+      });
+      return Promise.all(jobs);
+    },
     checkCoupon: function (code, subtotal) {
       if (!db) return Promise.reject(new Error('not-configured'));
       code = String(code || '').trim().toUpperCase();
@@ -286,8 +321,23 @@
           tx.set(F.doc(db, 'orders', order.id), Object.assign({}, order, {
             createdAtServer: F.serverTimestamp()
           }));
+          tx.set(F.doc(db, 'tracking', order.id), {
+            id: order.id, phoneHash: phoneHash(order.id, (order.customer || {}).phone),
+            status: order.status, createdAt: order.createdAt,
+            items: order.items.map(function (i) { return { name: i.name, variant: i.variant || '', qty: i.qty, price: i.price }; }),
+            total: (order.totals.net || 0) + (order.totals.shipping || 0),
+            deposit: order.totals.deposit || 0, remaining: order.totals.remaining || 0,
+            deliveryMethod: (order.customer || {}).deliveryMethod || 'توصيل'
+          });
         });
       }).then(function () {
+        if (user) {
+          F.addDoc(F.collection(db, 'users', user.uid, 'notifications'), {
+            type: 'order', orderId: order.id, read: false,
+            text: 'تم تسجيل طلبك ' + order.id + ' بنجاح، وهنأكده معاك بالتليفون.',
+            createdAt: new Date().toISOString()
+          }).catch(function () {});
+        }
         if (!user) {
           var list = pendingOrders();
           list.push({ id: order.id, phone: (order.customer || {}).phone || '' });
@@ -415,6 +465,24 @@
       setOrderStatus: function (order, status) {
         var batch = F.writeBatch(db);
         batch.update(F.doc(db, 'orders', order.id), { status: status });
+        batch.set(F.doc(db, 'tracking', order.id), {
+          id: order.id,
+          phoneHash: phoneHash(order.id, (order.customer || {}).phone),
+          status: status, createdAt: order.createdAt || new Date().toISOString(),
+          items: (order.items || []).map(function (i) { return { name: i.name, variant: i.variant || '', qty: i.qty, price: i.price }; }),
+          total: ((order.totals || {}).net || 0) + ((order.totals || {}).shipping || 0),
+          deposit: (order.totals || {}).deposit || 0,
+          remaining: (order.totals || {}).remaining || 0,
+          deliveryMethod: (order.customer || {}).deliveryMethod || 'توصيل',
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+        if (order.customerUid) {
+          batch.set(F.doc(F.collection(db, 'users', order.customerUid, 'notifications')), {
+            type: 'status', orderId: order.id, read: false,
+            text: 'حالة طلبك ' + order.id + ' بقت: ' + status,
+            createdAt: new Date().toISOString()
+          });
+        }
         if (status === 'ملغي' && order.status !== 'ملغي') {
           var byProduct = order.stockItems || {};
           Object.keys(byProduct).forEach(function (pid) {

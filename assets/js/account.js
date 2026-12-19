@@ -11,8 +11,72 @@
     return c;
   }
 
+  function renderTracking(parent) {
+    var c = card('تابع طلبك');
+    c.id = 'track';
+    c.appendChild(el('p', null, 'لو طلبت كضيف، اكتب رقم الطلب ورقم موبايلك وهتشوف حالة طلبك.'));
+    var form = el('form', 'form-grid');
+    var idLabel = el('label', 'field', 'رقم الطلب');
+    var idInput = el('input'); idInput.placeholder = 'MZ-XXXXXX'; idInput.required = true;
+    idInput.autocomplete = 'off'; idLabel.appendChild(idInput); form.appendChild(idLabel);
+    var phLabel = el('label', 'field', 'رقم الموبايل');
+    var phInput = el('input'); phInput.type = 'tel'; phInput.inputMode = 'tel';
+    phInput.placeholder = '01xxxxxxxxx'; phInput.required = true;
+    phLabel.appendChild(phInput); form.appendChild(phLabel);
+    var wrap = el('div');
+    var btn = el('button', 'btn small', 'تابع الطلب'); btn.type = 'submit';
+    wrap.appendChild(btn); form.appendChild(wrap);
+    var result = el('div', 'track-result');
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      result.textContent = 'بندوّر على طلبك…';
+      MazijCloud.ready.then(function () {
+        return MazijCloud.trackOrder(idInput.value, phInput.value);
+      }).then(function (o) {
+        result.textContent = '';
+        var row = el('div', 'order-row');
+        var head = el('div', 'head');
+        head.appendChild(el('span', null, 'طلب ' + o.id));
+        head.appendChild(el('span', 'status-chip', o.status || 'جديد'));
+        row.appendChild(head);
+        (o.items || []).forEach(function (i) {
+          row.appendChild(el('p', null, '• ' + i.name + (i.variant ? ' (' + i.variant + ')' : '') + ' × ' + i.qty));
+        });
+        row.appendChild(el('p', null, 'الإجمالي: ' + money(o.total || 0) +
+          ' — الديبوزيت: ' + money(o.deposit || 0) +
+          ' — الباقي عند الاستلام: ' + money(o.remaining || 0)));
+        row.appendChild(el('p', null, 'التوصيل من يوم إلى 3 أيام لكل المحافظات.'));
+        result.appendChild(row);
+      }).catch(function (err) {
+        result.textContent = (err && err.message) || 'حصلت مشكلة، حاول تاني';
+      });
+    });
+    c.appendChild(form);
+    c.appendChild(result);
+    parent.appendChild(c);
+  }
+  function renderNotifications(parent) {
+    var c = card('إشعاراتي');
+    var body = el('div', null, 'بنحمّل إشعاراتك…');
+    c.appendChild(body);
+    parent.appendChild(c);
+    MazijCloud.watchNotifications(function (list) {
+      body.textContent = '';
+      var unread = list.filter(function (n) { return !n.read; }).length;
+      if (unread) body.appendChild(el('p', 'stock-low', 'عندك ' + unread + ' إشعار جديد'));
+      if (!list.length) { body.appendChild(el('p', null, 'لسه مفيش إشعارات. تأكيد طلبك وتغيير حالته هيوصلوك هنا.')); return; }
+      list.forEach(function (n) {
+        var row = el('div', 'order-row' + (n.read ? '' : ' notif-unread'));
+        row.appendChild(el('p', null, n.text || ''));
+        if (n.createdAt) row.appendChild(el('small', null, new Date(n.createdAt).toLocaleString('ar-EG')));
+        body.appendChild(row);
+      });
+      if (unread) setTimeout(function () { MazijCloud.markNotificationsRead(list); }, 2500);
+    });
+  }
   function renderGuest() {
     host.textContent = '';
+    renderTracking(host);
     var c = card('تسجيل الدخول');
     c.appendChild(el('p', null,
       'سجل دخولك عشان تشوف طلباتك وحالتها، وتحفظ عناوينك ومفضلتك، وبياناتك تتملى لوحدها وانت بتطلب. تسجيل دخولك بيتحفظ على جهازك.'));
@@ -45,7 +109,7 @@
     c.appendChild(el('h3', null, 'أو برقم الموبايل وكلمة سر'));
     var mode = 'login';
     var form = el('form', 'form-grid');
-    var nameLabel = el('label', 'field', 'الاسم الرباعي بالكامل');
+    var nameLabel = el('label', 'field', 'الاسم');
     var nameInput = el('input'); nameInput.name = 'mazij-customer-name'; nameInput.autocomplete = 'off';
     nameLabel.appendChild(nameInput); nameLabel.hidden = true;
     form.appendChild(nameLabel);
@@ -65,7 +129,7 @@
       var phone = phoneInput.value.replace(/[\s-]/g, '');
       if (!/^01[0-9]{9}$/.test(phone)) { UI.toast('اكتب رقم موبايل مصري صحيح من 11 رقم'); return; }
       if (passInput.value.length < 6) { UI.toast('كلمة السر لازم 6 حروف أو أرقام على الأقل'); return; }
-      if (mode === 'register' && !MazijStore.validFullName(nameInput.value)) { UI.toast('اكتب اسمك الحقيقي الرباعي بالكامل'); nameInput.focus(); return; }
+      if (mode === 'register' && !MazijStore.validFullName(nameInput.value)) { UI.toast('اكتب اسمك'); nameInput.focus(); return; }
       submit.disabled = true;
       MazijCloud.ready.then(function () {
         return mode === 'register'
@@ -103,7 +167,7 @@
     c.appendChild(el('h3', null, 'أو بالجيميل وكلمة سر'));
     var emode = 'login';
     var eform = el('form', 'form-grid');
-    var enameLabel = el('label', 'field', 'الاسم الرباعي بالكامل');
+    var enameLabel = el('label', 'field', 'الاسم');
     var enameInput = el('input'); enameInput.name = 'mazij-email-name'; enameInput.autocomplete = 'off';
     enameLabel.appendChild(enameInput); enameLabel.hidden = true; eform.appendChild(enameLabel);
     var emailLabel = el('label', 'field', 'الجيميل');
@@ -122,7 +186,7 @@
       var email = emailInput.value.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { UI.toast('اكتب جيميل صحيح'); return; }
       if (epassInput.value.length < 6) { UI.toast('كلمة السر لازم 6 حروف أو أرقام على الأقل'); return; }
-      if (emode === 'register' && !MazijStore.validFullName(enameInput.value)) { UI.toast('اكتب اسمك الحقيقي الرباعي بالكامل'); enameInput.focus(); return; }
+      if (emode === 'register' && !MazijStore.validFullName(enameInput.value)) { UI.toast('اكتب اسمك'); enameInput.focus(); return; }
       esubmit.disabled = true;
       MazijCloud.ready.then(function () {
         return emode === 'register'
@@ -261,11 +325,8 @@
     }
     var c = card('بياناتي');
     c.appendChild(el('p', null, (profile.name || user.displayName || '') + ' — ' + (user.email || '')));
-    if (!MazijStore.validFullName(profile.name || user.displayName || '')) {
-      c.appendChild(el('p', 'form-msg', 'كمّل اسمك الحقيقي الرباعي هنا عشان تقدر تطلب من الموقع.'));
-    }
     var form = el('form', 'form-grid');
-    var nameLabel = el('label', 'field', 'الاسم الرباعي بالكامل');
+    var nameLabel = el('label', 'field', 'الاسم');
     var nameInput = el('input'); nameInput.value = profile.name || user.displayName || '';
     nameLabel.appendChild(nameInput); form.appendChild(nameLabel);
     var phoneLabel = el('label', 'field', 'رقم التلفون');
@@ -277,7 +338,7 @@
     saveWrap.appendChild(save); form.appendChild(saveWrap);
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      if (!MazijStore.validFullName(nameInput.value)) { UI.toast('اكتب اسمك الحقيقي الرباعي بالكامل'); nameInput.focus(); return; }
+      if (!MazijStore.validFullName(nameInput.value)) { UI.toast('اكتب اسمك'); nameInput.focus(); return; }
       MazijCloud.saveProfile({ name: nameInput.value.trim(), phone: phoneInput.value.trim() })
         .then(function () { UI.toast('اتحفظت بياناتك'); })
         .catch(function () { UI.toast('الحفظ مكملش، حاول تاني'); });
@@ -329,8 +390,10 @@
     var user = MazijCloud.user();
     if (!user) { renderGuest(); return; }
     host.textContent = '';
+    renderNotifications(host);
     renderProfile(host, user, MazijCloud.profile() || {});
     renderOrders(host);
+    renderTracking(host);
     renderFavorites(host);
   }
 

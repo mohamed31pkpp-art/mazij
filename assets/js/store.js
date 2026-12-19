@@ -1,8 +1,8 @@
 // طبقة البيانات — منفصلة عن DOM. تعمل محليًا، وجاهزة للربط بـFirebase من config.js
 (function () {
   var K = { products: 'mazij_products_v1', sections: 'mazij_sections_v1', settings: 'mazij_settings_v1', orders: 'mazij_orders_v1', cart: 'mazij_cart_v1' };
-  var DEFAULT_SETTINGS = { shipping: 120, shippingMitSalsil: 10, shippingDakahlia: 60, shippingOutside: 120, freeAbove: 3000, depositNormal: 120, depositPercent: 20, offerText: 'بمناسبة افتتاح موقع مَزيج: خصم 10% على طلبك بكوبون MAZIJ10',
-    policyText: 'الاستبدال والاسترجاع خلال 24 ساعة من استلام الأوردر بالتواصل معنا، ولو عدّت المدة ولم يتواصل العميل فلا استرجاع ولا استبدال.' };
+  var DEFAULT_SETTINGS = { shipping: 120, shippingMitSalsil: 10, shippingDakahlia: 60, shippingOutside: 120, freeAbove: 3000, depositNormal: 120, depositPercent: 20, offerText: 'خصم 10% محسوب في أسعار كل المنتجات — التوصيل من يوم إلى 3 أيام لكل المحافظات',
+    policyText: 'الاستبدال والاسترجاع خلال 14 يوم من الاستلام للمنتج المقفول بحالته الأصلية، واستبدال فوري للمنتج المعيب، بالتواصل معنا على واتساب.' };
   function read(key, fallback) {
     try { var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
     catch (e) { return fallback; }
@@ -12,16 +12,17 @@
     catch (e) { return false; }
   }
   // حلّ مسار الصورة: في النسخة المنشورة تُضمّن الصور كـdata URI في MAZIJ_IMAGES
+  window.MAZIJ_BASE = /\/product\//.test(location.pathname) ? '../' : '';
   window.MazijImg = function (path) {
-    return (window.MAZIJ_IMAGES && window.MAZIJ_IMAGES[path]) || path;
+    if (!path || /^(https?:|data:|\/)/.test(path)) return path;
+    return window.MAZIJ_BASE + path.replace(/\.webp$/, '.svg');
   };
+  window.MazijSale = function (price) { return Math.round(Number(price) * 0.9); };
   window.MazijStore = {
     keys: K,
-    // اسم حقيقي رباعي: 4 كلمات حروف فقط على الأقل، كل كلمة حرفين أو أكثر
     validFullName: function (name) {
-      var words = String(name || '').trim().replace(/\s+/g, ' ').split(' ');
-      if (words.length < 4) return false;
-      return words.every(function (w) { return /^[\u0621-\u064A\u066E-\u06D3A-Za-z]{2,}$/.test(w); });
+      var v = String(name || '').trim();
+      return v.length >= 2 && /[\u0621-\u064A-Za-z]/.test(v);
     },
     firebaseConfigured: function () {
       var f = (window.MAZIJ_CONFIG || {}).firebase || {};
@@ -40,7 +41,12 @@
     saveProducts: function (p) { return write(K.products, p); },
     getSections: function () { return read(K.sections, null) || JSON.parse(JSON.stringify(window.MAZIJ_SEED.sections)); },
     saveSections: function (s) { return write(K.sections, s); },
-    getSettings: function () { return Object.assign({}, DEFAULT_SETTINGS, read(K.settings, {})); },
+    getSettings: function () {
+      var s = Object.assign({}, DEFAULT_SETTINGS, read(K.settings, {}));
+      if (/MAZIJ10/.test(s.offerText || '')) s.offerText = DEFAULT_SETTINGS.offerText;
+      if (/24 ساعة/.test(s.policyText || '')) s.policyText = DEFAULT_SETTINGS.policyText;
+      return s;
+    },
     saveSettings: function (s) { return write(K.settings, s); },
     getOrders: function () { return read(K.orders, []); },
     saveOrders: function (o) { return write(K.orders, o); },
@@ -53,7 +59,7 @@
       if (zone === 'dakahlia') return s.shippingDakahlia != null ? s.shippingDakahlia : 60;
       return s.shippingOutside != null ? s.shippingOutside : (s.shipping || 120);
     },
-    calcTotals: function (subtotal, discount, zone) {
+    calcTotals: function (subtotal, discount, zone, payDeposit) {
       var s = this.getSettings();
       discount = Math.min(discount || 0, subtotal);
       var net = subtotal - discount;
@@ -61,11 +67,12 @@
         return { subtotal: subtotal, discount: discount, net: net, shipping: 0, deposit: 0, remaining: net, freeShipping: false, pickup: true };
       }
       if (net > s.freeAbove) {
-        var dep = Math.round(net * s.depositPercent / 100);
-        return { subtotal: subtotal, discount: discount, net: net, shipping: 0, deposit: dep, remaining: net - dep, freeShipping: true };
+        var dep = payDeposit === false ? 0 : Math.round(net * s.depositPercent / 100);
+        return { subtotal: subtotal, discount: discount, net: net, shipping: 0, deposit: dep, remaining: net - dep, freeShipping: true, depositOptional: payDeposit === false };
       }
       var ship = this.shippingFor(zone);
-      return { subtotal: subtotal, discount: discount, net: net, shipping: ship, deposit: ship, remaining: net, freeShipping: false };
+      var dep2 = payDeposit === false ? 0 : ship;
+      return { subtotal: subtotal, discount: discount, net: net, shipping: ship, deposit: dep2, remaining: net + ship - dep2, freeShipping: false, depositOptional: payDeposit === false };
     }
   };
 })();

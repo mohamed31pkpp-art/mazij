@@ -5,8 +5,15 @@
   'use strict';
   var settings = MazijStore.getSettings();
   var cart = MazijStore.getCart();
+  cart.forEach(function (c) { if (!c.saleApplied) { c.price = MazijSale(c.price); c.saleApplied = true; } });
+  function priceBlock(host, original) {
+    host.textContent = '';
+    var old = el('span', 'price-old', money(original));
+    var now = el('span', 'price-now', money(MazijSale(original)));
+    var off = el('span', 'price-off', 'خصم 10%');
+    host.appendChild(old); host.appendChild(now); host.appendChild(off);
+  }
   var proofData = '';
-  var appliedCoupon = null;
   var orderJustPlaced = false;
   var WA = 'https://wa.me/' + window.MAZIJ_CONFIG.whatsapp;
   // ساعات بدون معاينة على الإيد بطلب محمد: شي إن مستطيلة بفصوص، روليكس ضهر شفاف، ترند ذهبية تايجر
@@ -51,12 +58,12 @@
   var page = document.body.dataset.page || '';
   var headerHost = el('div', 'header-host');
   headerHost.innerHTML =
-    '<div class="topbar">بمناسبة افتتاح الموقع: خصم 10% بكوبون MAZIJ10 — التوصيل داخل ميت سلسيل 10 جنيهات، وداخل الدقهلية 60، وخارجها 120، ومجاني فوق 3000 جنيه</div>' +
+    '<div class="topbar">خصم 10% محسوب في أسعار كل المنتجات — التوصيل من يوم إلى 3 أيام، داخل ميت سلسيل 10 جنيهات، وداخل الدقهلية 60، وخارجها 120، ومجاني فوق 3000 جنيه</div>' +
     '<header class="site"><div class="wrap header-in">' +
       '<button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="فتح القائمة الرئيسية" aria-haspopup="dialog">' +
         '<span></span><span></span><span></span>' +
       '</button>' +
-      '<a class="brand" href="index.html" aria-label="مَزيج — الرئيسية">' +
+      '<a class="brand" href="' + window.MAZIJ_BASE + 'index.html" aria-label="مَزيج — الرئيسية">' +
         '<img src="' + MazijImg('assets/img/mazij-logo.webp') + '" alt="لوجو مَزيج">' +
         '<span><span class="bname">مَزيج</span><span class="bslogan">اختياراتك في مكان واحد</span></span>' +
       '</a>' +
@@ -76,7 +83,7 @@
 
   NAV.forEach(function (item) {
     var a = el('a', item.page === page ? 'active' : null, item.label);
-    a.href = item.href;
+    a.href = window.MAZIJ_BASE + item.href;
     if (item.page === page) a.setAttribute('aria-current', 'page');
     headerHost.querySelector('nav.main').appendChild(a);
   });
@@ -117,7 +124,7 @@
   var menuCards = menuHost.querySelector('#menuCards');
   MENU.forEach(function (item) {
     var a = el('a', 'menu-card' + (item.page === page ? ' active' : ''));
-    a.href = item.href;
+    a.href = window.MAZIJ_BASE + item.href;
     if (item.page === page) a.setAttribute('aria-current', 'page');
     var img = el('img'); img.src = MazijImg(item.img); img.alt = ''; img.loading = 'lazy';
     a.appendChild(img);
@@ -147,7 +154,7 @@
     var q = menuHost.querySelector('#menuSearchInput').value.trim();
     var target = { perfumes: 'perfumes.html', watches: 'watches.html',
       glasses: 'glasses.html', wallets: 'wallets.html' }[page] || 'perfumes.html';
-    window.location.href = target + (q ? '?q=' + encodeURIComponent(q) : '');
+    window.location.href = window.MAZIJ_BASE + target + (q ? '?q=' + encodeURIComponent(q) : '');
   });
 
   if (settings.offerText) {
@@ -168,16 +175,16 @@
             '<a href="' + WA + '" target="_blank" rel="noopener" aria-label="واتساب مَزيج"><i class="ri-whatsapp-line" aria-hidden="true"></i></a>' +
           '</div></div>' +
         '<div><h4>أقسام المتجر</h4><ul>' +
-          '<li><a href="perfumes.html">العطور</a></li>' +
-          '<li><a href="watches.html">الساعات</a></li>' +
-          '<li><a href="glasses.html">النظارات</a></li>' +
-          '<li><a href="wallets.html">المحافظ</a></li>' +
+          '<li><a href="' + window.MAZIJ_BASE + 'perfumes.html">العطور</a></li>' +
+          '<li><a href="' + window.MAZIJ_BASE + 'watches.html">الساعات</a></li>' +
+          '<li><a href="' + window.MAZIJ_BASE + 'glasses.html">النظارات</a></li>' +
+          '<li><a href="' + window.MAZIJ_BASE + 'wallets.html">المحافظ</a></li>' +
         '</ul></div>' +
         '<div><h4>روابط سريعة</h4><ul>' +
-          '<li><a href="index.html">الرئيسية</a></li>' +
-          '<li><a href="perfumes.html#tester-package">باكدج التيستر</a></li>' +
-          '<li><a href="perfume-guide.html">دليل العطور</a></li>' +
-          '<li><a href="contact.html">تواصل معنا</a></li>' +
+          '<li><a href="' + window.MAZIJ_BASE + 'index.html">الرئيسية</a></li>' +
+          '<li><a href="' + window.MAZIJ_BASE + 'perfumes.html#tester-package">باكدج التيستر</a></li>' +
+          '<li><a href="' + window.MAZIJ_BASE + 'perfume-guide.html">دليل العطور</a></li>' +
+          '<li><a href="' + window.MAZIJ_BASE + 'contact.html">تواصل معنا</a></li>' +
         '</ul></div>' +
         '<div><h4>تواصل معنا</h4><ul>' +
           '<li><a href="tel:+201093159368">01093159368</a></li>' +
@@ -204,7 +211,7 @@
     box.appendChild(x);
     box.appendChild(el('h3', null, 'سياسة الاستبدال والاسترجاع'));
     box.appendChild(el('p', null, settings.policyText));
-    box.appendChild(el('p', null, 'الديبوزيت بقيمة الشحن فقط لتأكيد الطلب، وللطلبات فوق 3000 جنيه الديبوزيت 20% من مبلغ الطلب والشحن مجاني.'));
+    box.appendChild(el('p', null, 'الديبوزيت اختياري: تقدر تدفعه دلوقتي لتأكيد أسرع، أو تأكد طلبك بالتليفون وتدفع كله عند الاستلام. التوصيل من يوم إلى 3 أيام لكل المحافظات.'));
     m.classList.add('open'); document.body.style.overflow = 'hidden';
   });
 
@@ -217,35 +224,17 @@
         '<button class="close-x" type="button" data-close-cart aria-label="إغلاق السلة"><i class="ri-close-line" aria-hidden="true"></i></button>' +
         '<h2>سلة التسوق</h2><div class="sub">راجع طلبك وأكمل بياناتك، وطلبك هيتسجل عندنا على طول.</div>' +
         '<div id="freeShipProgress"></div><div id="cartItems"></div>' +
-        '<div class="guest-choice" id="guestChoice" hidden>' +
-          '<h3>قبل تأكيد الطلب</h3><p>تقدر تكمل كضيف على طول، أو تعمل حساب وتكمل طلبك عشان تتابع حالته من حسابك.</p>' +
-          '<button class="btn" type="button" id="guestContinueBtn">كمّل الطلب كضيف</button>' +
-          '<button class="btn ghost" type="button" id="guestRegisterBtn">اعمل حساب وكمّل الطلب</button>' +
-          '<div class="guest-auth" id="guestAuth" hidden>' +
-            '<button class="btn small" type="button" id="guestGoogleBtn">التسجيل بحساب جوجل</button>' +
-            '<div class="guest-auth-grid">' +
-            '<label class="field">الاسم الرباعي<input type="text" id="guestAuthName" autocomplete="name"></label>' +
-            '<label class="field">رقم الموبايل أو الجيميل<input type="text" id="guestAuthId" autocomplete="username" placeholder="01xxxxxxxxx أو name@mail.com"></label>' +
-            '<label class="field">كلمة السر<input type="password" id="guestAuthPass" autocomplete="new-password"></label></div>' +
-            '<button class="btn small" type="button" id="guestAuthSubmit">إنشاء الحساب ومتابعة الطلب</button>' +
-            '<p class="coupon-msg" id="guestAuthMsg" role="status"></p>' +
-          '</div></div>' +
         '<div class="cart-empty" id="cartEmpty"><i class="ri-shopping-bag-line" aria-hidden="true"></i>' +
-          'سلتك فارغة.<br><a href="perfumes.html" style="color:var(--gold2);font-weight:800">ابدأ التسوق</a></div>' +
+          'سلتك فارغة.<br><a href="' + window.MAZIJ_BASE + 'perfumes.html" style="color:var(--gold2);font-weight:800">ابدأ التسوق</a></div>' +
         '<div id="checkoutArea" hidden>' +
-          '<div class="coupon-row">' +
-            '<input type="text" id="couponInput" name="mazij-coupon" autocomplete="off" ' +
-              'placeholder="كود الخصم (اختياري)" aria-label="كود الخصم">' +
-            '<button class="btn small ghost" type="button" id="couponBtn">تطبيق</button>' +
-          '</div>' +
-          '<p class="coupon-msg" id="couponMsg" role="status"></p>' +
+          '<div id="cartUpsell"></div>' +
           '<div class="totals" id="totals"></div>' +
           '<form class="checkout" id="checkoutForm">' +
             '<h3>بيانات التوصيل</h3>' +
-            '<label class="field">الاسم الرباعي بالكامل<input type="text" name="name" autocomplete="name" required></label>' +
+            '<label class="field">الاسم<input type="text" name="name" autocomplete="name" required></label>' +
             '<label class="field">رقم التلفون<input type="tel" name="phone" autocomplete="tel" inputmode="tel" required placeholder="01xxxxxxxxx"></label>' +
             '<fieldset class="delivery-method"><legend>طريقة الاستلام</legend><div class="delivery-options">' +
-              '<label class="delivery-option"><input type="radio" name="deliveryMethod" value="delivery" checked><span><strong>توصيل لحد البيت</strong><small>الشحن والديبوزيت حسب المنطقة</small></span></label>' +
+              '<label class="delivery-option"><input type="radio" name="deliveryMethod" value="delivery" checked><span><strong>توصيل لحد البيت</strong><small>الشحن حسب المنطقة، والديبوزيت اختياري</small></span></label>' +
               '<label class="delivery-option pickup-option"><input type="radio" name="deliveryMethod" value="pickup"><span><strong>استلام من المحل</strong><small>بدون شحن وبدون ديبوزيت — الدفع عند الاستلام</small></span></label>' +
             '</div></fieldset>' +
             '<label class="field" id="zoneField">منطقة التوصيل<select name="zone" id="zoneSelect" required>' +
@@ -264,18 +253,23 @@
               '<label><input type="radio" name="pay" value="محفظة إلكترونية"><span>محفظة إلكترونية</span></label>' +
               '<label><input type="radio" name="pay" value="إنستا باي"><span>إنستا باي</span></label>' +
             '</div></fieldset>' +
-            '<fieldset id="depositFieldset"><legend id="depositLegend">دفع الديبوزيت</legend><div class="radio-row">' +
+            '<fieldset id="depositChoiceFieldset"><legend>الديبوزيت (اختياري)</legend><div class="delivery-options">' +
+              '<label class="delivery-option"><input type="radio" name="depositChoice" value="phone" checked><span><strong>أكد الطلب بالتليفون</strong><small>من غير ديبوزيت دلوقتي، والدفع كله عند الاستلام</small></span></label>' +
+              '<label class="delivery-option"><input type="radio" name="depositChoice" value="pay"><span><strong>ادفع ديبوزيت دلوقتي</strong><small>لتأكيد أسرع للطلب</small></span></label>' +
+            '</div></fieldset>' +
+            '<fieldset id="depositFieldset" hidden><legend id="depositLegend">دفع الديبوزيت</legend><div class="radio-row">' +
               '<label><input type="radio" name="depositPay" value="محفظة إلكترونية" checked><span>محفظة إلكترونية</span></label>' +
               '<label><input type="radio" name="depositPay" value="إنستا باي"><span>إنستا باي</span></label>' +
             '</div></fieldset>' +
-            '<label class="field" id="proofField">صورة إثبات تحويل الديبوزيت<input type="file" id="proofInput" accept="image/*"></label>' +
+            '<label class="field" id="proofField" hidden>صورة إثبات تحويل الديبوزيت (اختياري)<input type="file" id="proofInput" accept="image/*"></label>' +
             '<img class="proof-preview" id="proofPreview" alt="معاينة إثبات الديبوزيت" hidden>' +
             '<button class="btn" type="submit" id="submitOrderBtn">تأكيد الطلب</button>' +
           '</form>' +
         '</div>' +
         '<div class="order-done" id="orderDone" hidden>' +
           '<p id="orderDoneText"></p>' +
-          '<p style="color:var(--muted)">هنراجع الطلب والديبوزيت ونأكده معاك على رقم تلفونك. لو سجلت دخولك هتلاقي طلبك وحالته في حسابك.</p>' +
+          '<p style="color:var(--muted)">هنأكد طلبك معاك على رقم تلفونك. تقدر تتابع حالة طلبك برقم الطلب ورقم موبايلك من صفحة حسابي، أو تبعتلنا تأكيد واتساب.</p>' +
+          '<p id="orderDoneActions" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"></p>' +
           '<p style="margin-top:14px"><button class="btn ghost" type="button" data-close-cart>متابعة التسوق</button></p>' +
         '</div>' +
       '</aside>' +
@@ -310,6 +304,7 @@
     document.dispatchEvent(new CustomEvent('mazij:add-to-cart', { detail: item }));
     var found = cart.find(function (c) { return c.id === item.id; });
     if (found) found.qty++; else { item.qty = 1; cart.push(item); }
+    item.saleApplied = true;
     orderJustPlaced = false;
     MazijStore.saveCart(cart);
 
@@ -331,6 +326,35 @@
     n.addEventListener('click', closeCart);
   });
 
+  function renderUpsell() {
+    var host = overlays.querySelector('#cartUpsell');
+    if (!host) return;
+    host.textContent = '';
+    var hasGlasses = cart.some(function (c) { return String(c.productId || '').indexOf('glasses-') === 0; });
+    var hasCase = cart.some(function (c) { return c.id === 'upsell-case' || /علبة ومنديل/.test(c.variant || ''); });
+    var hasPerfume = cart.some(function (c) { return String(c.productId || '').indexOf('pf-') === 0; });
+    var hasTester = cart.some(function (c) { return String(c.id).indexOf('pkg-') === 0 || c.id === 'upsell-tester'; });
+    var offers = [];
+    if (hasGlasses && !hasCase) offers.push({ id: 'upsell-case', productId: 'glasses-case', name: 'علبة ومنديل نظارة', variant: 'إضافة مكملة', price: MazijSale(50), original: 50, image: 'assets/img/glasses-case-black.webp', label: 'ضيف علبة ومنديل لنظارتك' });
+    if (hasPerfume && !hasTester) offers.push({ id: 'upsell-tester', name: 'باكدج تيستر 5 مل (6 أنواع)', variant: 'اختيار الأنواع من صفحة العطور أو كلمنا واتساب', price: MazijSale(150), original: 150, image: 'assets/img/testers-5-10ml.webp', label: 'جرّب 6 أنواع تانية بباكدج التيستر' });
+    if (!offers.length) return;
+    var box = el('div', 'cart-upsell');
+    box.appendChild(el('h3', null, 'يكمل طلبك'));
+    offers.forEach(function (o) {
+      var row = el('div', 'upsell-row');
+      var img = el('img'); img.src = MazijImg(o.image); img.alt = ''; img.loading = 'lazy'; row.appendChild(img);
+      var meta = el('div', 'meta');
+      meta.appendChild(el('strong', null, o.label));
+      var pr = el('div', 'price'); priceBlock(pr, o.original); meta.appendChild(pr);
+      row.appendChild(meta);
+      var b = el('button', 'btn small', 'ضيف'); b.type = 'button';
+      b.setAttribute('aria-label', 'إضافة ' + o.name + ' للسلة');
+      b.addEventListener('click', function () { addToCart(Object.assign({}, o)); });
+      row.appendChild(b);
+      box.appendChild(row);
+    });
+    host.appendChild(box);
+  }
   function renderCart() {
     var host = overlays.querySelector('#cartItems');
     host.textContent = '';
@@ -368,15 +392,14 @@
     if (cart.length) {
       var zoneEl = overlays.querySelector('#zoneSelect');
       var custDisc = customerDiscount(subtotal());
-      var couponDisc = appliedCoupon ? appliedCoupon.discount : 0;
-      var t = MazijStore.calcTotals(subtotal(), Math.max(couponDisc, custDisc), zoneEl ? zoneEl.value : 'outside');
+      var payDep = (overlays.querySelector('input[name="depositChoice"]:checked') || {}).value === 'pay';
+      var t = MazijStore.calcTotals(subtotal(), custDisc, zoneEl ? zoneEl.value : 'outside', payDep);
       var totals = overlays.querySelector('#totals');
       totals.textContent = '';
-      [['مبلغ الطلب', money(t.subtotal), false],
-       ...(appliedCoupon && couponDisc >= custDisc ? [['خصم الكوبون ' + appliedCoupon.code, '−' + money(couponDisc), false]] : []),
-       ...(custDisc > couponDisc ? [['خصمك الخاص', '−' + money(custDisc), false]] : []),
+      [['مبلغ الطلب بعد خصم 10%', money(t.subtotal), false],
+       ...(custDisc ? [['خصمك الخاص', '−' + money(custDisc), false]] : []),
        ['الشحن', t.pickup ? 'استلام من المحل — بدون شحن' : (t.freeShipping ? 'مجاني' : money(t.shipping)), false],
-       ['الديبوزيت المطلوب الآن', t.pickup ? 'بدون ديبوزيت' : money(t.deposit), false],
+       ['الديبوزيت', t.pickup ? 'بدون ديبوزيت' : (t.deposit ? money(t.deposit) : 'اختياري — تأكيد بالتليفون'), false],
        [t.pickup ? 'الإجمالي عند الاستلام من المحل' : 'الباقي عند الاستلام', money(t.remaining), true]].forEach(function (r) {
         var d = el('div', 'trow' + (r[2] ? ' grand' : ''));
         d.appendChild(el('span', null, r[0]));
@@ -387,13 +410,16 @@
       if (t.pickup) {
         note = 'استلام من المحل في ميت سلسيل، ميدان المحطة، خلف قهوة السعيد حمزة، يوميًا من 3 عصرًا إلى 12 مساءً. بدون شحن وبدون ديبوزيت.';
       } else if (t.freeShipping) {
-        note = 'طلبك فوق ' + money(settings.freeAbove) + ': الشحن مجاني، والديبوزيت ' +
-          settings.depositPercent + '% من مبلغ الطلب.';
+        note = 'طلبك فوق ' + money(settings.freeAbove) + ': الشحن مجاني. الديبوزيت اختياري (' +
+          settings.depositPercent + '% لو حبيت تدفعه دلوقتي).';
       } else {
-        note = 'الديبوزيت بقيمة الشحن، والباقي هو مبلغ الطلب عند الاستلام. ' +
+        note = 'الديبوزيت اختياري بقيمة الشحن لو حبيت تأكيد أسرع، أو أكد بالتليفون وادفع كله عند الاستلام. ' +
           'أضف ' + money(settings.freeAbove + 1 - t.net) + ' ويصبح الشحن مجانيًا.';
       }
       totals.appendChild(el('p', 'tnote', note));
+      totals.appendChild(el('p', 'tnote delivery-note', t.pickup ? 'جاهز للاستلام من المحل بعد تأكيد الطلب بالتليفون.' : 'مدة التوصيل: من يوم إلى 3 أيام لكل المحافظات.'));
+      totals.appendChild(el('p', 'tnote policy-note', 'الاستبدال والاسترجاع خلال 14 يوم للمنتج المقفول، واستبدال فوري للمعيب.'));
+      renderUpsell();
       var prog = overlays.querySelector('#freeShipProgress');
       prog.textContent = '';
       var pct = Math.min(100, Math.round(t.net / (settings.freeAbove + 1) * 100));
@@ -433,34 +459,22 @@
     overlays.querySelector('#pickupInfo').hidden = !pickup;
     overlays.querySelector('#govField').hidden = pickup;
     overlays.querySelector('#addressField').hidden = pickup;
-    overlays.querySelector('#depositFieldset').hidden = pickup;
-    overlays.querySelector('#proofField').hidden = pickup;
+    overlays.querySelector('#depositChoiceFieldset').hidden = pickup;
+    syncDepositUI();
     gov.required = !pickup;
     overlays.querySelector('[name="address"]').required = !pickup;
     renderCart();
   });
 
-  // كوبون الخصم
-  overlays.querySelector('#couponBtn').addEventListener('click', function () {
-    var input = overlays.querySelector('#couponInput');
-    var msg = overlays.querySelector('#couponMsg');
-    var code = input.value.trim();
-    if (!code) { msg.textContent = 'اكتب كود الخصم الأول'; return; }
-    if (!window.MazijCloud || !MazijCloud.configured) {
-      msg.textContent = 'الكوبونات هتشتغل بعد ربط الداتا بيز'; return;
-    }
-    msg.textContent = 'بنراجع الكوبون…';
-    MazijCloud.checkCoupon(code, subtotal()).then(function (c) {
-      appliedCoupon = c;
-      msg.textContent = 'اتطبق خصم ' + money(c.discount) + ' بكوبون ' + c.code;
-      renderCart();
-    }).catch(function (e) {
-      appliedCoupon = null;
-      msg.textContent = e.message || 'الكوبون غير صالح';
-      renderCart();
-    });
+  function syncDepositUI() {
+    var pickup = overlays.querySelector('#zoneSelect').value === 'pickup';
+    var pay = (overlays.querySelector('input[name="depositChoice"]:checked') || {}).value === 'pay';
+    overlays.querySelector('#depositFieldset').hidden = pickup || !pay;
+    overlays.querySelector('#proofField').hidden = pickup || !pay;
+  }
+  overlays.querySelectorAll('input[name="depositChoice"]').forEach(function (r) {
+    r.addEventListener('change', function () { syncDepositUI(); renderCart(); });
   });
-
   // إثبات الديبوزيت: معاينة وضغط قبل الحفظ
   overlays.querySelector('#proofInput').addEventListener('change', function (e) {
     var file = e.target.files[0];
@@ -485,67 +499,13 @@
   });
 
   // إتمام الطلب وتسجيله في الداتا بيز
-  var guestChoiceDone = false;
-  overlays.querySelector('#guestContinueBtn').addEventListener('click', function () {
-    guestChoiceDone = true;
-    overlays.querySelector('#guestChoice').hidden = true;
-    overlays.querySelector('#checkoutForm').requestSubmit();
-  });
-  overlays.querySelector('#guestRegisterBtn').addEventListener('click', function () {
-    var authBox = overlays.querySelector('#guestAuth');
-    authBox.hidden = false;
-    var form = overlays.querySelector('#checkoutForm');
-    var n = form.querySelector('[name="name"]').value, ph = form.querySelector('[name="phone"]').value;
-    if (n) overlays.querySelector('#guestAuthName').value = n;
-    if (ph) overlays.querySelector('#guestAuthId').value = ph;
-    authBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  });
-  function guestAuthDone() {
-    guestChoiceDone = true;
-    overlays.querySelector('#guestChoice').hidden = true;
-    toast('تم إنشاء حسابك، كمّل تأكيد طلبك');
-    overlays.querySelector('#submitOrderBtn').scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-  overlays.querySelector('#guestGoogleBtn').addEventListener('click', function () {
-    if (!window.MazijCloud) return;
-    MazijCloud.signIn().then(guestAuthDone).catch(function () {
-      overlays.querySelector('#guestAuthMsg').textContent = 'تسجيل جوجل مكملش، جرّب برقم الموبايل أو الجيميل.';
-    });
-  });
-  overlays.querySelector('#guestAuthSubmit').addEventListener('click', function () {
-    var name = overlays.querySelector('#guestAuthName').value.trim();
-    var idv = overlays.querySelector('#guestAuthId').value.trim();
-    var pass = overlays.querySelector('#guestAuthPass').value;
-    var msg = overlays.querySelector('#guestAuthMsg');
-    if (!MazijStore.validFullName(name)) { msg.textContent = 'اكتب اسمك الحقيقي الرباعي بالكامل.'; return; }
-    if (pass.length < 6) { msg.textContent = 'كلمة السر لازم تبقى 6 حروف أو أرقام على الأقل.'; return; }
-    var isEmail = idv.indexOf('@') !== -1;
-    var phone = idv.replace(/[\s-]/g, '');
-    if (!isEmail && !/^01[0-9]{9}$/.test(phone)) { msg.textContent = 'اكتب رقم موبايل مصري صحيح أو جيميل صحيح.'; return; }
-    msg.textContent = 'بنعمل حسابك…';
-    var p = isEmail ? MazijCloud.registerEmail(name, idv, pass) : MazijCloud.registerPhone(name, phone, pass);
-    p.then(guestAuthDone).catch(function (err) {
-      var code = (err && err.code) || '';
-      if (code.indexOf('email-already-in-use') !== -1) {
-        msg.textContent = 'الحساب ده موجود، بنسجل دخولك…';
-        var q = isEmail ? MazijCloud.signInEmail(idv, pass) : MazijCloud.signInPhone(phone, pass);
-        q.then(guestAuthDone).catch(function () { msg.textContent = 'كلمة السر مش صحيحة للحساب الموجود.'; });
-      } else msg.textContent = 'إنشاء الحساب مكملش، راجع البيانات وحاول تاني.';
-    });
-  });
   overlays.querySelector('#checkoutForm').addEventListener('submit', function (e) {
     e.preventDefault();
     if (!cart.length) return;
-    if (!guestChoiceDone && !(window.MazijCloud && MazijCloud.user())) {
-      var gc = overlays.querySelector('#guestChoice');
-      gc.hidden = false;
-      gc.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
     var form = e.target;
     var fd = new FormData(form);
     if (!MazijStore.validFullName(fd.get('name'))) {
-      toast('اكتب اسمك الحقيقي الرباعي بالكامل عشان نقدر نأكد الطلب');
+      toast('اكتب اسمك عشان نقدر نأكد الطلب');
       form.querySelector('[name="name"]').focus();
       return;
     }
@@ -555,8 +515,8 @@
       return;
     }
     var custDisc = customerDiscount(subtotal());
-    var couponDisc = appliedCoupon ? appliedCoupon.discount : 0;
-    var t = MazijStore.calcTotals(subtotal(), Math.max(couponDisc, custDisc), fd.get('zone'));
+    var payDep = fd.get('zone') !== 'pickup' && fd.get('depositChoice') === 'pay';
+    var t = MazijStore.calcTotals(subtotal(), custDisc, fd.get('zone'), payDep);
     var orderId = 'MZ-' + Date.now().toString(36).toUpperCase().slice(-6);
     var order = {
       id: orderId, createdAt: new Date().toISOString(), status: 'جديد',
@@ -566,25 +526,41 @@
         address: fd.get('zone') === 'pickup' ? 'استلام من المحل: ميت سلسيل، ميدان المحطة، خلف قهوة السعيد حمزة' : fd.get('address'),
         notes: fd.get('notes') || '' },
       items: JSON.parse(JSON.stringify(cart)), totals: t,
-      coupon: appliedCoupon ? { code: appliedCoupon.code, discount: appliedCoupon.discount } : null,
-      customerDiscount: custDisc > couponDisc ? custDisc : 0,
+      coupon: null,
+      customerDiscount: custDisc,
+      depositChoice: fd.get('zone') === 'pickup' ? 'استلام من المحل' : (payDep ? 'دفع ديبوزيت دلوقتي' : 'تأكيد بالتليفون بدون ديبوزيت'),
       payMethod: fd.get('pay'),
-      depositMethod: fd.get('zone') === 'pickup' ? 'بدون ديبوزيت — استلام من المحل' : fd.get('depositPay'),
-      proof: fd.get('zone') === 'pickup' ? '' : (proofData || '')
+      depositMethod: fd.get('zone') === 'pickup' ? 'بدون ديبوزيت — استلام من المحل' : (payDep ? fd.get('depositPay') : 'بدون ديبوزيت — تأكيد بالتليفون'),
+      proof: payDep ? (proofData || '') : ''
     };
     var btn = overlays.querySelector('#submitOrderBtn');
     btn.disabled = true; btn.textContent = 'بنبعت طلبك…';
     function done() {
       overlays.querySelector('#orderDoneText').textContent =
-        'تم تسجيل طلبك برقم ' + orderId + ' بنجاح.' +
-        ((window.MazijCloud && MazijCloud.user()) ? '' :
-          ' سجل دخولك بحساب جوجل من أيقونة الحساب وهيظهر طلبك في حسابك على طول.');
-      cart = []; proofData = ''; appliedCoupon = null; orderJustPlaced = true;
+        'تم تسجيل طلبك برقم ' + orderId + ' بنجاح.';
+      var acts = overlays.querySelector('#orderDoneActions');
+      acts.textContent = '';
+      var waBtn = el('a', 'btn small', 'أكد طلبك واتساب');
+      waBtn.target = '_blank'; waBtn.rel = 'noopener';
+      waBtn.href = WA + '?text=' + encodeURIComponent('أهلًا مَزيج، أنا ' + order.customer.name +
+        ' ولسه عامل طلب رقم ' + orderId + ':\n' +
+        order.items.map(function (i) { return '• ' + i.name + (i.variant ? ' (' + i.variant + ')' : '') + ' × ' + i.qty; }).join('\n') +
+        '\nالإجمالي: ' + (t.net + t.shipping) + ' جنيه' +
+        '\nالديبوزيت: ' + (t.deposit ? t.deposit + ' جنيه' : 'بدون ديبوزيت — تأكيد بالتليفون'));
+      acts.appendChild(waBtn);
+      var trackBtn = el('a', 'btn small ghost', 'تابع طلبك');
+      trackBtn.href = window.MAZIJ_BASE + 'account.html#track';
+      acts.appendChild(trackBtn);
+      if (!(window.MazijCloud && MazijCloud.user())) {
+        var accBtn = el('a', 'btn small ghost', 'اعمل حساب وتابع طلبك');
+        accBtn.href = window.MAZIJ_BASE + 'account.html';
+        acts.appendChild(accBtn);
+      }
+      cart = []; proofData = ''; orderJustPlaced = true;
       MazijStore.saveCart(cart);
       renderCartCount(); renderCart();
       form.reset();
       overlays.querySelector('#proofPreview').hidden = true;
-      overlays.querySelector('#couponMsg').textContent = '';
       btn.disabled = false; btn.textContent = 'تأكيد الطلب';
       toast('تم تسجيل الطلب ' + orderId);
       // إشعار بريدي لصاحب المتجر بطلب جديد
@@ -594,6 +570,8 @@
           headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify({
             _subject: 'طلب جديد في مَزيج ' + orderId,
+            _cc: (window.MazijCloud && MazijCloud.user() && /@/.test(MazijCloud.user().email || '') &&
+              !/@customers\.mazij-store\.app$/.test(MazijCloud.user().email)) ? MazijCloud.user().email : undefined,
             _template: 'table',
             'رقم الطلب': orderId,
             'العميل': order.customer.name,
@@ -707,6 +685,10 @@
 
   function openProductModal(p, startView) {
     document.dispatchEvent(new CustomEvent('mazij:product-view', { detail: { id: p.id, name: p.name } }));
+    try {
+      var rv = JSON.parse(localStorage.getItem('mazij_recent_v1') || '[]').filter(function (x) { return x !== p.id; });
+      rv.unshift(p.id); localStorage.setItem('mazij_recent_v1', JSON.stringify(rv.slice(0, 12)));
+    } catch (e) {}
     modalBox.textContent = '';
     var close = el('button', 'close-x'); close.type = 'button';
     close.setAttribute('aria-label', 'إغلاق التفاصيل');
@@ -798,7 +780,11 @@
       { key: 'tester5', label: 'تيستر 5 مل', price: 30, img: 'assets/img/testers-5-10ml.webp' }
     ];
     function pvPrice(v) { return v.price != null ? v.price : p.prices[v.key]; }
-    var priceEl = el('div', 'price', money(isPerfume ? pvPrice(PV[0]) : p.price));
+    var priceEl = el('div', 'price');
+    priceBlock(priceEl, isPerfume ? pvPrice(PV[0]) : p.price);
+    if (p.stock != null && p.stock > 0 && p.stock <= 3) {
+      info.appendChild(el('p', 'stock-low', 'باقي ' + p.stock + ' بس في المخزون'));
+    }
     info.appendChild(priceEl);
     if (p.details) info.appendChild(el('p', 'details', p.details));
     var sizeSelect = null;
@@ -807,13 +793,13 @@
       sizeSelect = el('select', 'size-select');
       sizeSelect.setAttribute('aria-label', 'اختيار حجم ' + p.name);
       PV.forEach(function (v, i) {
-        var o = el('option', null, v.label + ' — ' + money(pvPrice(v)));
+        var o = el('option', null, v.label + ' — ' + money(MazijSale(pvPrice(v))) + ' بدل ' + money(pvPrice(v)));
         o.value = String(i);
         sizeSelect.appendChild(o);
       });
       sizeSelect.addEventListener('change', function () {
         var v = PV[+sizeSelect.value];
-        priceEl.textContent = money(pvPrice(v));
+        priceBlock(priceEl, pvPrice(v));
         currentSrc = v.img; renderMain();
       });
       info.appendChild(sizeSelect);
@@ -858,7 +844,7 @@
         lbl.style.marginTop = '16px';
         caseCb = el('input'); caseCb.type = 'checkbox';
         lbl.appendChild(caseCb);
-        lbl.appendChild(el('span', null, 'إضافة علبة ومنديل (+50 جنيه)'));
+        lbl.appendChild(el('span', null, 'إضافة علبة ومنديل (+' + money(MazijSale(50)) + ' بدل ' + money(50) + ')'));
         info.appendChild(lbl);
       }
     }
@@ -871,26 +857,56 @@
       if (isPerfume && sizeSelect) {
         var v = PV[+sizeSelect.value];
         addToCart({ id: p.id + '-' + v.key, productId: p.id, name: p.name,
-          variant: v.label, price: pvPrice(v), image: v.img });
+          variant: v.label, price: MazijSale(pvPrice(v)), image: v.img });
         closeModal();
         return;
       }
-      var extra = caseCb && caseCb.checked ? 50 : 0;
+      var extra = caseCb && caseCb.checked ? MazijSale(50) : 0;
       var variant = (chosenOption ? chosenOption.label : '') +
         (extra ? (chosenOption ? ' — ' : '') + 'مع علبة ومنديل' : '');
       addToCart({
         id: p.id + (chosenOption ? '-' + chosenOption.label : '') + (extra ? '-case' : ''),
         productId: p.id,
-        name: p.name, variant: variant, price: p.price + extra,
+        name: p.name, variant: variant, price: MazijSale(p.price) + extra,
         image: chosenOption ? chosenOption.image : ((p.images && p.images[0]) || 'assets/img/bottle-100ml.webp')
       });
       closeModal();
     });
     info.appendChild(add);
+    var ask = el('a', 'btn ghost ask-wa', 'اسأل عن المنتج ده واتساب');
+    ask.target = '_blank'; ask.rel = 'noopener';
+    ask.href = WA + '?text=' + encodeURIComponent('أهلًا مَزيج، عايز أسأل عن: ' + p.name +
+      ' — سعره بعد الخصم ' + money(MazijSale(isPerfume ? pvPrice(PV[0]) : p.price)));
+    info.appendChild(ask);
+    var plink = el('a', 'product-page-link', 'صفحة المنتج والمشاركة');
+    plink.href = window.MAZIJ_BASE + 'product/' + p.id + '.html';
+    info.appendChild(plink);
+    info.appendChild(el('p', 'tnote', 'التوصيل من يوم إلى 3 أيام لكل المحافظات، والديبوزيت اختياري. الاستبدال خلال 14 يوم للمقفول واستبدال فوري للمعيب.'));
     grid.appendChild(info);
     modalBox.appendChild(grid);
     var notesSec = perfumeNotesSection(p);
     if (notesSec) modalBox.appendChild(notesSec);
+    var rel = MazijStore.getProducts().filter(function (x) {
+      return x.id !== p.id && x.available && (x.section === p.section || x.type === p.type);
+    }).slice(0, 4);
+    if (rel.length) {
+      var relSec = el('section', 'related-products');
+      relSec.appendChild(el('h4', null, 'منتجات شبيهة'));
+      var relGrid = el('div', 'related-grid');
+      rel.forEach(function (x) {
+        var a = el('a', 'related-card');
+        a.href = window.MAZIJ_BASE + 'product/' + x.id + '.html';
+        var im = el('img'); im.loading = 'lazy'; im.alt = x.name;
+        im.src = MazijImg((x.images && x.images[0]) || 'assets/img/bottle-100ml.webp');
+        a.appendChild(im);
+        a.appendChild(el('span', null, x.name));
+        var rp = el('span', 'price'); priceBlock(rp, x.type === 'perfume' && x.prices ? x.prices['100'] : x.price);
+        a.appendChild(rp);
+        relGrid.appendChild(a);
+      });
+      relSec.appendChild(relGrid);
+      modalBox.appendChild(relSec);
+    }
     modal.classList.add('open');
     document.body.style.overflow = 'hidden';
     close.focus();
@@ -1031,12 +1047,33 @@
         }
       }
     }
-    btn.addEventListener('click', function () { location.href = 'account.html'; });
+    btn.addEventListener('click', function () { location.href = window.MAZIJ_BASE + 'account.html'; });
     if (window.MazijCloud) MazijCloud.onAuth(sync);
     sync();
   })();
 
   renderCartCount();
+  (function waOverHero() {
+    var hero = document.querySelector('.video-hero');
+    var wa = document.querySelector('.wa-float');
+    if (!hero || !wa || !window.IntersectionObserver) return;
+    new IntersectionObserver(function (en) {
+      wa.classList.toggle('wa-hidden-hero', en[0].isIntersecting);
+    }, { threshold: 0.25 }).observe(hero);
+  })();
+  (function pwa() {
+    var link = document.createElement('link');
+    link.rel = 'manifest'; link.href = window.MAZIJ_BASE + 'manifest.webmanifest';
+    document.head.appendChild(link);
+    var meta = document.createElement('meta');
+    meta.name = 'theme-color'; meta.content = '#0b0b0d';
+    document.head.appendChild(meta);
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register(window.MAZIJ_BASE + 'sw.js').catch(function () {});
+      });
+    }
+  })();
 
   // وضع الصيانة: يظهر للزوار، والأدمن المسجل يتجاوزه
   (function maintenance() {
@@ -1065,7 +1102,7 @@
 
   window.MazijUI = {
     el: el, icon: icon, money: money, toast: toast, normalize: normalize,
-    addToCart: addToCart, openCart: openCart, openProductModal: openProductModal,
+    addToCart: addToCart, openCart: openCart, openProductModal: openProductModal, priceBlock: priceBlock,
     settings: settings, whatsapp: WA
   };
 })();
